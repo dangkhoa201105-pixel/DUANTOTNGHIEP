@@ -6,13 +6,17 @@ import { mergePurchaseCartItems, mergeRentalCartItems } from "@/lib/cart-merge";
 import { aggregatePurchaseItems } from "@/lib/commerce-requests";
 import { internalApiError } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
+import { isRentalDayOption, RENTAL_PERIOD_DAYS } from "@/lib/rental-pricing";
 
 type Context = { params: Promise<{ kind: string }> };
 const purchaseSchema = z.object({
 	items: z.array(z.object({ bookId: z.string().min(1), quantity: z.coerce.number().int().min(1).max(10) })).max(30),
 });
 const rentalSchema = z.object({
-	items: z.array(z.object({ bookId: z.string().min(1) })).max(20),
+	items: z.array(z.object({
+		bookId: z.string().min(1),
+		days: z.number().int().refine(isRentalDayOption).default(RENTAL_PERIOD_DAYS),
+	})).max(20),
 	rentalMode: z.enum(["ONLINE", "OFFLINE"]),
 });
 
@@ -40,7 +44,7 @@ export async function GET(request: Request, context: Context) {
 				include: { items: { orderBy: { updatedAt: "desc" } } },
 			});
 			return NextResponse.json({ data: {
-				items: cart?.items.map(({ bookId }) => ({ bookId })) ?? [],
+				items: cart?.items.map(({ bookId, days }) => ({ bookId, days })) ?? [],
 				rentalMode: cart?.rentalMode ?? "OFFLINE",
 			} });
 		}
@@ -93,7 +97,7 @@ async function saveCart(request: Request, context: Context, merge: boolean) {
 					create: { userId: session.userId, rentalMode: parsed.data.rentalMode },
 					update: {},
 				});
-				const current = await tx.rentalCartItem.findMany({ where: { cartId: cart.id }, select: { bookId: true } });
+				const current = await tx.rentalCartItem.findMany({ where: { cartId: cart.id }, select: { bookId: true, days: true } });
 				const items = merge ? mergeRentalCartItems(current, incoming) : incoming;
 				const rentalMode = parsed.data.rentalMode;
 				await tx.rentalCartItem.deleteMany({ where: { cartId: cart.id } });

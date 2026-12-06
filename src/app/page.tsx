@@ -336,7 +336,7 @@ export default function HomePage() {
 											</span>
 										</div>
 										<p className={styles.rentalPriceNote}>
-											Thuê 7 ngày: online {book.salePrice ? formatPrice(getRentalQuote(book.salePrice, "ONLINE").amountDue) : "—"}
+											Giá tham khảo 7 ngày (có thể chọn 3, 5 hoặc 7 ngày trong giỏ): online {book.salePrice ? formatPrice(getRentalQuote(book.salePrice, "ONLINE").amountDue) : "—"}
 											{book.available > 0 && book.salePrice ? ` · bản in phí ${formatPrice(getRentalQuote(book.salePrice, "OFFLINE").rentalFee)} + cọc ${formatPrice(getRentalQuote(book.salePrice, "OFFLINE").amountDue - getRentalQuote(book.salePrice, "OFFLINE").rentalFee)}; thu ${formatPrice(getRentalQuote(book.salePrice, "OFFLINE").amountDue)}, hoàn cọc nếu đúng hạn` : ""}
 										</p>
 										<div className={styles.bookActions}>

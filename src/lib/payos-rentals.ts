@@ -3,7 +3,6 @@ import { randomInt } from "node:crypto";
 import { writeAuditLog } from "@/lib/audit";
 import { getPayosConfiguration, isPayosPaymentsEnabled } from "@/lib/payos";
 import { prisma } from "@/lib/prisma";
-import { RENTAL_PERIOD_DAYS } from "@/lib/rental-pricing";
 
 const paymentWindowMs = 30 * 60 * 1000;
 
@@ -170,7 +169,7 @@ export async function applyPayosRentalPayment(payment: {
 
 		for (const rental of request.rentals) {
 			const startDate = paidAt;
-			const dueDate = new Date(startDate.getTime() + RENTAL_PERIOD_DAYS * 24 * 60 * 60 * 1000);
+			const dueDate = new Date(startDate.getTime() + rental.days * 24 * 60 * 60 * 1000);
 			const updated = await tx.rental.updateMany({
 				where: {
 					id: rental.id,

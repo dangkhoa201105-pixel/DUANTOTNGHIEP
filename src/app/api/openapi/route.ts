@@ -183,9 +183,9 @@ const spec = {
 										required: ["bookId", "days"],
 										properties: {
 											bookId: { type: "string" },
-											days: { type: "integer", enum: [7] },
+											days: { type: "integer", enum: [3, 5, 7] },
 											rentalMode: { type: "string", enum: ["ONLINE", "OFFLINE"], default: "OFFLINE" },
-											paymentMethod: { type: "string", enum: ["SIMULATED", "PAYOS", "PAYOS_SANDBOX"], default: "SIMULATED" },
+											paymentMethod: { type: "string", enum: ["SIMULATED", "PAYOS", "PAYOS_SANDBOX", "SEPAY", "SEPAY_TEST"], default: "SIMULATED" },
 										},
 									},
 									{
@@ -193,14 +193,14 @@ const spec = {
 										required: ["items"],
 										properties: {
 											rentalMode: { type: "string", enum: ["ONLINE", "OFFLINE"], default: "OFFLINE" },
-											paymentMethod: { type: "string", enum: ["SIMULATED", "PAYOS", "PAYOS_SANDBOX"], default: "SIMULATED" },
+											paymentMethod: { type: "string", enum: ["SIMULATED", "PAYOS", "PAYOS_SANDBOX", "SEPAY", "SEPAY_TEST"], default: "SIMULATED" },
 											items: {
 												type: "array",
 												maxItems: 20,
 												items: {
 													type: "object",
 													required: ["bookId", "days"],
-													properties: { bookId: { type: "string" }, days: { type: "integer", enum: [7] } },
+													properties: { bookId: { type: "string" }, days: { type: "integer", enum: [3, 5, 7] } },
 												},
 											},
 										},

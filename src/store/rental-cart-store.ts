@@ -1,9 +1,10 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { RentalMode } from "@/lib/rental-pricing";
+import { isRentalDayOption, RENTAL_PERIOD_DAYS, type RentalDays, type RentalMode } from "@/lib/rental-pricing";
 
 export type RentalCartItem = {
 	bookId: string;
+	days?: RentalDays;
 };
 
 type AddRentalResult =
@@ -15,7 +16,8 @@ type AddRentalResult =
 type RentalCartState = {
 	items: RentalCartItem[];
 	rentalMode: RentalMode | null;
-	addItem: (bookId: string, mode: RentalMode) => AddRentalResult;
+	addItem: (bookId: string, mode: RentalMode, days?: number) => AddRentalResult;
+	setDays: (bookId: string, days: number) => boolean;
 	setRentalMode: (mode: RentalMode) => void;
 	removeItem: (bookId: string) => void;
 	clear: () => void;
@@ -29,8 +31,9 @@ export const useRentalCartStore = create<RentalCartState>()(
 			items: [],
 			rentalMode: null,
 
-			addItem: (bookId, mode) => {
+			addItem: (bookId, mode, days = RENTAL_PERIOD_DAYS) => {
 				if (!bookId) return "limit";
+				if (!isRentalDayOption(days)) return "limit";
 
 				const { items, rentalMode } = get();
 
@@ -47,11 +50,19 @@ export const useRentalCartStore = create<RentalCartState>()(
 				}
 
 				set({
-					items: [...items, { bookId }],
+					items: [...items, { bookId, days }],
 					rentalMode: mode,
 				});
 
 				return "added";
+			},
+
+			setDays: (bookId, days) => {
+				if (!isRentalDayOption(days)) return false;
+				const items = get().items;
+				if (!items.some((item) => item.bookId === bookId)) return false;
+				set({ items: items.map((item) => item.bookId === bookId ? { ...item, days } : item) });
+				return true;
 			},
 
 			setRentalMode: (mode) => set({ rentalMode: mode }),

@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { QRCode } from "antd";
 import styles from "../../commerce-cart.module.css";
+import { getShippingFee } from "@/lib/delivery-pricing";
 import { useCatalogBooks } from "@/lib/use-catalog-books";
 import { useCartServerSync } from "@/lib/use-cart-server-sync";
 import { usePurchaseCartStore } from "@/store/purchase-cart-store";
@@ -18,6 +20,23 @@ function getOrderResponse(payload: unknown) {
 	if (!payload || typeof payload !== "object") return null;
 	return {
 		id: "id" in payload && typeof payload.id === "string" ? payload.id : "",
+	};
+}
+
+function getSePayPayment(payload: unknown, orderId: string, provider: "SEPAY" | "SEPAY_TEST") {
+	if (!payload || typeof payload !== "object" ||
+		!("qrCode" in payload) || typeof payload.qrCode !== "string" ||
+		!("amount" in payload) || typeof payload.amount !== "number" ||
+		!("expiresAt" in payload) || typeof payload.expiresAt !== "string") return null;
+	return {
+		orderId,
+		provider,
+		qrCode: payload.qrCode,
+		amount: payload.amount,
+		expiresAt: payload.expiresAt,
+		paymentCode: "paymentCode" in payload && typeof payload.paymentCode === "string" ? payload.paymentCode : "",
+		bankBin: "bankBin" in payload && typeof payload.bankBin === "string" ? payload.bankBin : "",
+		bankAccount: "bankAccount" in payload && typeof payload.bankAccount === "string" ? payload.bankAccount : "",
 	};
 }
 
@@ -68,6 +87,9 @@ export default function PurchaseCartPage() {
 	const [error, setError] = useState("");
 	const [needsLogin, setNeedsLogin] = useState(false);
 	const [completedOrderId, setCompletedOrderId] = useState("");
+	const [sepayPayment, setSepayPayment] = useState<ReturnType<typeof getSePayPayment>>(null);
+	const [sepayPaymentStatus, setSepayPaymentStatus] = useState<"PENDING" | "PAID" | "EXPIRED">("PENDING");
+	const [sepayStatusError, setSepayStatusError] = useState("");
 	const requestRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
 	useEffect(() => {
@@ -117,6 +139,7 @@ export default function PurchaseCartPage() {
 	const total = rows.reduce((sum, row) => sum + (row.book?.salePrice ?? 0) * row.item.quantity, 0);
 	const voucherIsCurrent = appliedVoucher?.subtotal === total;
 	const discountAmount = voucherIsCurrent ? appliedVoucher.discountAmount : 0;
+	const shippingFee = getShippingFee(shippingMethod);
 	const invalidItems = rows.some(({ item, book }) =>
 		!book || !book.salePrice || book.salePrice <= 0 || item.quantity > 10 || item.quantity > book.saleStock,
 	);
@@ -136,6 +159,35 @@ export default function PurchaseCartPage() {
 		voucherCode: voucherIsCurrent ? appliedVoucher.code : "",
 		address: Object.fromEntries(Object.entries(address).map(([key, value]) => [key, value.trim()])),
 	});
+
+	const sepayOrderId = sepayPayment?.orderId;
+	useEffect(() => {
+		if (!sepayOrderId || sepayPaymentStatus !== "PENDING") return;
+		let active = true;
+		const poll = async () => {
+			try {
+				const response = await fetch(`/api/orders/${sepayOrderId}/sepay-checkout`, { cache: "no-store" });
+				const result: unknown = await response.json().catch(() => null);
+				if (!response.ok) throw new Error(getResponseMessage(result, "Không thể kiểm tra trạng thái thanh toán SePay."));
+				if (!result || typeof result !== "object" || !("paymentStatus" in result) ||
+					(result.paymentStatus !== "PENDING" && result.paymentStatus !== "PAID" && result.paymentStatus !== "EXPIRED")) {
+					throw new Error("Trạng thái thanh toán SePay không hợp lệ.");
+				}
+				if (active) {
+					setSepayPaymentStatus(result.paymentStatus);
+					setSepayStatusError("");
+				}
+			} catch (pollError) {
+				if (active) setSepayStatusError(pollError instanceof Error ? pollError.message : "Không thể kiểm tra trạng thái thanh toán SePay.");
+			}
+		};
+		const interval = window.setInterval(() => void poll(), 5000);
+		void poll();
+		return () => {
+			active = false;
+			window.clearInterval(interval);
+		};
+	}, [sepayOrderId, sepayPaymentStatus]);
 
 	const applyVoucher = async () => {
 		const code = voucherInput.trim();
@@ -203,6 +255,16 @@ export default function PurchaseCartPage() {
 			}
 			const order = getOrderResponse(payload);
 			if (!order?.id) throw new Error("Phản hồi tạo đơn không hợp lệ. Hãy xem lịch sử đơn hàng trước khi thử lại.");
+			if (paymentMethod === "SEPAY" || paymentMethod === "SEPAY_TEST") {
+				const paymentResponse = await fetch(`/api/orders/${order.id}/sepay-checkout`, { method: "POST" });
+				const paymentPayload: unknown = await paymentResponse.json().catch(() => null);
+				if (!paymentResponse.ok) throw new Error(getResponseMessage(paymentPayload, "Không thể tạo mã QR SePay. Đơn hàng vẫn có thể xem trong lịch sử giao dịch."));
+				const payment = getSePayPayment(paymentPayload, order.id, paymentMethod);
+				if (!payment) throw new Error("SePay không trả về mã QR hợp lệ. Hãy xem lịch sử giao dịch trước khi thử lại.");
+				setSepayPayment(payment);
+				setSepayPaymentStatus("PENDING");
+				setSepayStatusError("");
+			}
 			clearCart();
 			requestRef.current = null;
 			setCompletedOrderId(order.id);
@@ -247,7 +309,30 @@ export default function PurchaseCartPage() {
 					) : completedOrderId || !items.length ? (
 						completedOrderId ? (
 							<div className={`${styles.notice} ${styles.noticeSuccess}`} role="status">
-								Đơn mua đã được tạo (mã {completedOrderId}) và đang chờ nhân viên báo phí giao hàng. Chưa ghi nhận thanh toán; sau khi có báo phí, mở lịch sử giao dịch để thanh toán bằng QR. Theo dõi tại <Link href="/account/history">lịch sử giao dịch</Link>.
+								{sepayPayment ? (
+									<>
+										<h2>{sepayPaymentStatus === "PAID" ? "Thanh toán thành công" : sepayPaymentStatus === "EXPIRED" ? "Mã thanh toán đã hết hạn" : sepayPayment.provider === "SEPAY_TEST" ? "QR SePay Test mode" : "Quét QR SePay để thanh toán"}</h2>
+										<p>Đơn {completedOrderId} · Số tiền: <strong>{formatPrice(sepayPayment.amount)}</strong></p>
+										{sepayPaymentStatus === "PENDING" && <QRCode value={sepayPayment.qrCode} size={240} />}
+										{sepayPayment.bankAccount && <p>
+											Tài khoản nhận: {sepayPayment.bankAccount} · BIN: {sepayPayment.bankBin}
+											{sepayPayment.paymentCode && <> · Nội dung: <strong>{sepayPayment.paymentCode}</strong></>}
+										</p>}
+										<p role="status">
+											{sepayPaymentStatus === "PAID"
+												? "SePay đã xác nhận thanh toán. Đơn hàng đang được chuẩn bị giao."
+												: sepayPaymentStatus === "EXPIRED"
+													? "QR đã hết hạn; vui lòng mở lịch sử giao dịch để kiểm tra hoặc yêu cầu tạo lại thanh toán."
+													: "Đang chờ webhook SePay xác nhận. Chỉ trạng thái đã xác nhận mới được tính là thanh toán thành công."}
+										</p>
+										{sepayPayment.provider === "SEPAY_TEST" && <p><strong>TEST MODE — không chuyển tiền thật.</strong></p>}
+										{sepayStatusError && <p className={styles.error} role="alert">{sepayStatusError}</p>}
+									</>
+								) : paymentMethod === "CASH"
+									? <>Đơn mua {completedOrderId} đã được tạo. Thanh toán tiền mặt khi nhận hàng; phí giao đã được tính. </>
+									: <>Đơn mua {completedOrderId} đã được tạo với phí giao hàng cố định. Theo dõi và thanh toán tại </>
+								}
+								<Link href="/account/history">lịch sử giao dịch</Link>.
 							</div>
 						) : (
 							<div className={styles.empty}>
@@ -301,8 +386,8 @@ export default function PurchaseCartPage() {
 								<strong>{formatPrice(total)}</strong>
 							</div>
 							<div className={styles.summary}>
-								<span>Phí giao hàng</span>
-								<strong>Chờ nhân viên báo</strong>
+								<span>Phí giao hàng {shippingMethod === "EXPRESS" ? "nhanh" : "tiêu chuẩn"}</span>
+								<strong>{formatPrice(shippingFee)}</strong>
 							</div>
 							<div className={styles.checkoutFields}>
 								<label className={styles.fieldLabel}>
@@ -321,8 +406,8 @@ export default function PurchaseCartPage() {
 							</div>
 							{discountAmount > 0 && <>
 								<div className={styles.summary}><span>Giảm giá</span><strong>−{formatPrice(discountAmount)}</strong></div>
-								<div className={styles.summary}><span>Tạm tính sau giảm (chưa gồm phí giao)</span><strong>{formatPrice(total - discountAmount)}</strong></div>
 							</>}
+							<div className={styles.summary}><span>Tổng cần thanh toán</span><strong>{formatPrice(total - discountAmount + shippingFee)}</strong></div>
 
 							<div className={styles.checkoutFields}>
 								<label className={styles.fieldLabel}>
@@ -434,7 +519,7 @@ export default function PurchaseCartPage() {
 								</div>}
 								{selectedAddressId && <Link href="/account/addresses">Quản lý sổ địa chỉ</Link>}
 								<div className={styles.notice}>
-									Đơn sẽ được tạo trước, phí giao hàng do nhân viên nhập sau. Thanh toán QR SePay/PayOS chỉ khả dụng sau khi có báo phí; tiền mặt được thu khi giao. Trạng thái vận chuyển do nhân viên cập nhật thủ công.
+									Phí giao hàng tiêu chuẩn {formatPrice(getShippingFee("STANDARD"))}; giao nhanh {formatPrice(getShippingFee("EXPRESS"))}. Phí được cộng vào đơn ngay khi đặt. Tiền mặt thu khi giao; trạng thái vận chuyển do nhân viên cập nhật thủ công.
 								</div>
 							</div>
 
@@ -443,7 +528,7 @@ export default function PurchaseCartPage() {
 
 							<div className={styles.actions}>
 								<button className={styles.primaryButton} type="button" disabled={submitting || invalidItems || !addressValid || ["syncing", "error", "conflict"].includes(cartSync.status)} onClick={() => void checkout()}>
-									{submitting ? "Đang tạo đơn..." : "Tạo đơn mua"}
+									{submitting ? "Đang tạo đơn..." : paymentMethod === "SEPAY" ? "Tạo đơn & quét QR SePay" : paymentMethod === "SEPAY_TEST" ? "Tạo đơn & tạo QR SePay Test" : "Tạo đơn mua"}
 								</button>
 								<Link className={styles.secondaryButton} href="/">Tiếp tục khám phá</Link>
 							</div>

@@ -6,6 +6,7 @@ import {
 	OFFLINE_REFUND_PERCENT,
 	OFFLINE_RENT_PERCENT,
 	ONLINE_RENT_PERCENT,
+	RENTAL_DAY_OPTIONS,
 	RENTAL_PERIOD_DAYS,
 } from "../src/lib/rental-pricing";
 
@@ -40,4 +41,30 @@ test("rental pricing rejects missing or invalid book value", () => {
 	assert.throws(() => getRentalQuote(0, "ONLINE"), /BOOK_PRICE_MUST_BE_POSITIVE/);
 	assert.throws(() => getRentalQuote(-1, "OFFLINE"), /BOOK_PRICE_MUST_BE_POSITIVE/);
 	assert.throws(() => getRentalQuote(1.5, "OFFLINE"), /BOOK_PRICE_MUST_BE_POSITIVE/);
+	assert.throws(() => getRentalQuote(100_000, "ONLINE", 4), /RENTAL_DAYS_NOT_SUPPORTED/);
+});
+
+test("rental pricing prorates 3- and 5-day packages while preserving the 7-day price", () => {
+	assert.deepEqual(RENTAL_DAY_OPTIONS, [3, 5, 7]);
+	assert.deepEqual(getRentalQuote(100_000, "ONLINE", 3), {
+		rentalFee: 30_000,
+		amountDue: 30_000,
+		refundableDeposit: 0,
+	});
+	assert.deepEqual(getRentalQuote(100_000, "ONLINE", 5), {
+		rentalFee: 50_000,
+		amountDue: 50_000,
+		refundableDeposit: 0,
+	});
+	assert.deepEqual(getRentalQuote(100_000, "OFFLINE", 3), {
+		rentalFee: 25_714,
+		amountDue: 65_714,
+		refundableDeposit: 100_000,
+	});
+	assert.deepEqual(getRentalQuote(100_000, "OFFLINE", 5), {
+		rentalFee: 42_857,
+		amountDue: 82_857,
+		refundableDeposit: 100_000,
+	});
+	assert.equal(getRentalQuote(1, "ONLINE", 3).amountDue, 1);
 });

@@ -14,7 +14,6 @@ import {
 	type SePayMode,
 	type SePayWebhookData,
 } from "@/lib/sepay";
-import { RENTAL_PERIOD_DAYS } from "@/lib/rental-pricing";
 
 const paymentWindowMs = 30 * 60 * 1000;
 
@@ -373,7 +372,7 @@ export async function applySePayTransaction(input: {
 					});
 					if (changed.count !== 1) throw new Error("SEPAY_RENTAL_NOT_PAYABLE");
 					for (const rental of request.rentals) {
-						const dueDate = new Date(paidAt.getTime() + RENTAL_PERIOD_DAYS * 24 * 60 * 60 * 1000);
+						const dueDate = new Date(paidAt.getTime() + rental.days * 24 * 60 * 60 * 1000);
 						const updated = await tx.rental.updateMany({
 							where: { id: rental.id, status: "PENDING", rentalMode: "ONLINE", amountPaid: 0, paidAt: null },
 							data: { status: "ACTIVE", amountPaid: rental.total, paidAt, startDate: paidAt, dueDate },

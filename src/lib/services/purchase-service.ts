@@ -6,6 +6,7 @@ import { recordInventoryMovement } from "@/lib/library";
 import { prisma } from "@/lib/prisma";
 import { calculateVoucherDiscount, normalizeVoucherCode } from "@/lib/vouchers";
 import { recordOrderStatusHistory } from "@/lib/order-history";
+import { getShippingFee } from "@/lib/delivery-pricing";
 
 type PurchaseItemInput = { bookId: string; quantity: number };
 type PurchaseOrder = Prisma.OrderGetPayload<{ include: { items: true } }>;
@@ -100,6 +101,11 @@ export async function createPurchaseOrder(input: {
 				voucher = { id: configuredVoucher.id, discountAmount };
 			}
 			const payableSubtotal = total - (voucher?.discountAmount ?? 0);
+			const shippingFee = getShippingFee(input.shippingMethod);
+			const payableTotal = payableSubtotal + shippingFee;
+			if (!Number.isSafeInteger(payableTotal) || payableTotal > 2_000_000_000) {
+				throw new Error("ORDER_TOTAL_TOO_LARGE");
+			}
 
 			for (const item of items) {
 				const reserved = await tx.book.updateMany({
@@ -121,9 +127,10 @@ export async function createPurchaseOrder(input: {
 					userId: input.userId,
 					paymentMethod: input.paymentMethod,
 					paymentStatus: "PENDING",
-					deliveryStatus: "AWAITING_QUOTE",
+					deliveryStatus: input.paymentMethod === "CASH" ? "PREPARING" : "AWAITING_PAYMENT",
 					subtotal: total,
-					total: payableSubtotal,
+					total: payableTotal,
+					shippingFee,
 					discountAmount: voucher?.discountAmount ?? 0,
 					voucherCode,
 					voucherId: voucher?.id ?? null,
@@ -160,13 +167,16 @@ export async function createPurchaseOrder(input: {
 					},
 				});
 			}
-			await recordOrderStatusHistory(tx, created, { actorId: input.userId, note: "Tạo đơn mua, chờ báo phí giao hàng." });
+			await recordOrderStatusHistory(tx, created, {
+				actorId: input.userId,
+				note: `Tạo đơn mua, đã tính phí giao hàng ${input.shippingMethod === "EXPRESS" ? "nhanh" : "tiêu chuẩn"} ${shippingFee.toLocaleString("vi-VN")}đ.`,
+			});
 			await writeAuditLog(tx, {
 				actorId: input.userId,
 				action: "order.created",
 				entity: "order",
 				entityId: created.id,
-				metadata: { total: created.total, subtotal: created.subtotal, discountAmount: created.discountAmount, paymentMethod: created.paymentMethod },
+				metadata: { total: created.total, subtotal: created.subtotal, discountAmount: created.discountAmount, shippingFee: created.shippingFee, paymentMethod: created.paymentMethod },
 			});
 			return created;
 		});

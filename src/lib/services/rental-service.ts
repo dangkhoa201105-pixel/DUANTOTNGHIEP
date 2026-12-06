@@ -4,9 +4,9 @@ import { writeAuditLog } from "@/lib/audit";
 import { hashRentalRequest } from "@/lib/commerce-requests";
 import { recordInventoryMovement, refreshBookInventory, takeAvailableCopy } from "@/lib/library";
 import { prisma } from "@/lib/prisma";
-import { getRentalQuote, RENTAL_PERIOD_DAYS } from "@/lib/rental-pricing";
+import { getRentalQuote } from "@/lib/rental-pricing";
 
-type RentalItemInput = { bookId: string; days: typeof RENTAL_PERIOD_DAYS };
+type RentalItemInput = { bookId: string; days: number };
 
 export async function createRentalBatch(input: {
 	userId: string;
@@ -72,9 +72,9 @@ export async function createRentalBatch(input: {
 					});
 					if (waitingReservations > 0) throw new Error("BOOK_HAS_WAITING_RESERVATIONS");
 				}
-				const quote = getRentalQuote(book.salePrice, input.rentalMode);
+				const quote = getRentalQuote(book.salePrice, input.rentalMode, item.days);
 				const startDate = new Date();
-				const dueDate = new Date(startDate.getTime() + RENTAL_PERIOD_DAYS * 24 * 60 * 60 * 1000);
+				const dueDate = new Date(startDate.getTime() + item.days * 24 * 60 * 60 * 1000);
 				const pendingHandover = input.rentalMode === "OFFLINE";
 				const pendingPayment = input.rentalMode === "ONLINE" &&
 					["PAYOS", "PAYOS_SANDBOX", "SEPAY", "SEPAY_TEST"].includes(input.paymentMethod);
@@ -86,7 +86,7 @@ export async function createRentalBatch(input: {
 						rentalMode: input.rentalMode,
 						startDate,
 						dueDate,
-						days: RENTAL_PERIOD_DAYS,
+						days: item.days,
 						total: quote.rentalFee,
 						amountPaid: awaitingStart ? 0 : quote.amountDue,
 						refundableDeposit: quote.refundableDeposit,

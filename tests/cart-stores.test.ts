@@ -44,6 +44,10 @@ test("rental cart keeps a single mode and clears the mode when empty", () => {
 	const rental = useRentalCartStore.getState();
 
 	assert.equal(rental.addItem("book-a", "ONLINE"), "added");
+	assert.equal(useRentalCartStore.getState().items[0].days, 7);
+	assert.equal(rental.setDays("book-a", 5), true);
+	assert.equal(useRentalCartStore.getState().items[0].days, 5);
+	assert.equal(rental.setDays("book-a", 4), false);
 	assert.equal(rental.addItem("book-a", "ONLINE"), "already-added");
 	assert.equal(rental.addItem("book-b", "OFFLINE"), "mode-mismatch");
 	assert.equal(useRentalCartStore.getState().rentalMode, "ONLINE");

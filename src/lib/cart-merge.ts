@@ -1,3 +1,5 @@
+import { isRentalDayOption, RENTAL_PERIOD_DAYS } from "@/lib/rental-pricing";
+
 export function mergePurchaseCartItems(
 	current: Array<{ bookId: string; quantity: number }>,
 	incoming: Array<{ bookId: string; quantity: number }>,
@@ -10,8 +12,13 @@ export function mergePurchaseCartItems(
 }
 
 export function mergeRentalCartItems(
-	current: Array<{ bookId: string }>,
-	incoming: Array<{ bookId: string }>,
+	current: Array<{ bookId: string; days?: number }>,
+	incoming: Array<{ bookId: string; days?: number }>,
 ) {
-	return [...new Set([...current, ...incoming].map((item) => item.bookId))].map((bookId) => ({ bookId }));
+	const items = new Map<string, number>();
+	for (const item of [...current, ...incoming]) {
+		const days = item.days ?? RENTAL_PERIOD_DAYS;
+		items.set(item.bookId, isRentalDayOption(days) ? days : RENTAL_PERIOD_DAYS);
+	}
+	return [...items].map(([bookId, days]) => ({ bookId, days }));
 }

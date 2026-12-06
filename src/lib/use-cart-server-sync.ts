@@ -4,12 +4,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { usePurchaseCartStore } from "@/store/purchase-cart-store";
 import { useRentalCartStore } from "@/store/rental-cart-store";
+import { isRentalDayOption, RENTAL_PERIOD_DAYS } from "@/lib/rental-pricing";
 
 type CartKind = "purchase" | "rental";
 type CartStatus = "syncing" | "synced" | "local" | "conflict" | "error";
 type CartResponse = { data?: { items?: unknown[]; rentalMode?: "ONLINE" | "OFFLINE" }; message?: string };
 const purchaseItemsSchema = z.array(z.object({ bookId: z.string().min(1), quantity: z.number().int().min(1).max(10) })).max(30);
-const rentalItemsSchema = z.array(z.object({ bookId: z.string().min(1) })).max(20);
+const rentalItemsSchema = z.array(z.object({
+	bookId: z.string().min(1),
+	days: z.number().int().refine(isRentalDayOption).default(RENTAL_PERIOD_DAYS),
+})).max(20);
 
 export function useCartServerSync(kind: CartKind) {
 	const purchaseItems = usePurchaseCartStore((state) => state.items);

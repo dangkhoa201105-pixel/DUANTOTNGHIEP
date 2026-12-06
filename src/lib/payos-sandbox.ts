@@ -3,7 +3,6 @@ import { writeAuditLog } from "@/lib/audit";
 import { recordInventoryMovement } from "@/lib/library";
 import { recordOrderStatusHistory } from "@/lib/order-history";
 import { prisma } from "@/lib/prisma";
-import { RENTAL_PERIOD_DAYS } from "@/lib/rental-pricing";
 import { releaseVoucherRedemption } from "@/lib/vouchers";
 
 const paymentWindowMs = 30 * 60 * 1000;
@@ -221,7 +220,7 @@ export async function confirmPayosSandboxRentalPayment(input: { loanRequestId: s
 		if (changed.count !== 1) throw new Error("PAYOS_SANDBOX_RENTAL_NOT_PAYABLE");
 		for (const rental of request.rentals) {
 			const startDate = paidAt;
-			const dueDate = new Date(startDate.getTime() + RENTAL_PERIOD_DAYS * 24 * 60 * 60 * 1000);
+			const dueDate = new Date(startDate.getTime() + rental.days * 24 * 60 * 60 * 1000);
 			const updated = await tx.rental.updateMany({
 				where: {
 					id: rental.id,

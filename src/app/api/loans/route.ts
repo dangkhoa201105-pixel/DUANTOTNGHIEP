@@ -14,11 +14,11 @@ import { createSePayRentalCheckout } from "@/lib/sepay-payments";
 import { getSePayConfiguration, SePayConfigurationError, sePayModeForPaymentMethod } from "@/lib/sepay";
 import { prisma } from "@/lib/prisma";
 import { createRentalBatch } from "@/lib/services/rental-service";
-import { RENTAL_PERIOD_DAYS } from "@/lib/rental-pricing";
+import { isRentalDayOption } from "@/lib/rental-pricing";
 
 const singleLoanSchema = z.object({
 	bookId: z.string().min(1),
-	days: z.literal(RENTAL_PERIOD_DAYS),
+	days: z.number().int().refine(isRentalDayOption),
 });
 const batchLoanSchema = z.object({
 	items: z.array(singleLoanSchema).min(1).max(20),
@@ -88,7 +88,7 @@ export async function POST(request: Request) {
 	}
 	const input = createLoanSchema.safeParse(body);
 	if (!input.success) {
-		return NextResponse.json({ message: "Gói thuê mới có thời hạn cố định 7 ngày; vui lòng kiểm tra sách và loại thuê" }, { status: 400 });
+		return NextResponse.json({ message: "Thời hạn thuê phải là 3, 5 hoặc 7 ngày; vui lòng kiểm tra sách và loại thuê" }, { status: 400 });
 	}
 	const items = "items" in input.data ? input.data.items : [input.data];
 	const rentalMode = input.data.rentalMode;

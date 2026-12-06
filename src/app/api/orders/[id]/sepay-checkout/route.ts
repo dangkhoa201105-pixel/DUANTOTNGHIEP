@@ -7,6 +7,31 @@ import { prisma } from "@/lib/prisma";
 
 type Context = { params: Promise<{ id: string }> };
 
+export async function GET(request: Request, context: Context) {
+	const session = await getSession();
+	if (!session) return NextResponse.json({ message: "Bạn chưa đăng nhập" }, { status: 401 });
+	const { id } = await context.params;
+	try {
+		const order = await prisma.order.findUnique({
+			where: { id },
+			select: { id: true, userId: true, paymentMethod: true, paymentStatus: true, paymentExpiresAt: true },
+		});
+		if (!order) return NextResponse.json({ message: "Không tìm thấy đơn hàng" }, { status: 404 });
+		if (order.userId !== session.userId) return NextResponse.json({ message: "Bạn không có quyền xem đơn hàng này" }, { status: 403 });
+		if (!sePayModeForPaymentMethod(order.paymentMethod)) {
+			return NextResponse.json({ message: "Đơn hàng này không sử dụng SePay" }, { status: 409 });
+		}
+		const expired = order.paymentStatus === "PENDING" && order.paymentExpiresAt !== null && order.paymentExpiresAt <= new Date();
+		return NextResponse.json({
+			orderId: order.id,
+			paymentStatus: expired ? "EXPIRED" : order.paymentStatus,
+			paymentExpiresAt: order.paymentExpiresAt,
+		}, { headers: { "Cache-Control": "no-store" } });
+	} catch (error) {
+		return internalApiError(request, error, "Không thể kiểm tra trạng thái thanh toán SePay");
+	}
+}
+
 export async function POST(request: Request, context: Context) {
 	const session = await getSession();
 	if (!session) return NextResponse.json({ message: "Bạn chưa đăng nhập" }, { status: 401 });

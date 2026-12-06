@@ -16,7 +16,10 @@ test("purchase cart merge is safe to retry and keeps the larger per-device quant
 
 test("rental cart merge deduplicates books", () => {
 	assert.deepEqual(
-		mergeRentalCartItems([{ bookId: "book-a" }], [{ bookId: "book-a" }, { bookId: "book-b" }]),
-		[{ bookId: "book-a" }, { bookId: "book-b" }],
+		mergeRentalCartItems(
+			[{ bookId: "book-a", days: 5 }],
+			[{ bookId: "book-a", days: 3 }, { bookId: "book-b", days: 7 }],
+		),
+		[{ bookId: "book-a", days: 3 }, { bookId: "book-b", days: 7 }],
 	);
 });

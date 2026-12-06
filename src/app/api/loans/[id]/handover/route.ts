@@ -4,7 +4,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { internalApiError } from "@/lib/http";
 import { recordInventoryMovement } from "@/lib/library";
 import { prisma } from "@/lib/prisma";
-import { RENTAL_PERIOD_DAYS } from "@/lib/rental-pricing";
+import { OFFLINE_REFUND_PERCENT } from "@/lib/rental-pricing";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -29,7 +29,8 @@ export async function POST(request: Request, context: Context) {
 			}
 
 			const startDate = new Date();
-			const dueDate = new Date(startDate.getTime() + RENTAL_PERIOD_DAYS * 24 * 60 * 60 * 1000);
+			const dueDate = new Date(startDate.getTime() + current.days * 24 * 60 * 60 * 1000);
+			const amountDue = current.total + Math.round(current.refundableDeposit * OFFLINE_REFUND_PERCENT / 100);
 			const changed = await tx.rental.updateMany({
 				where: {
 					id,
@@ -41,7 +42,7 @@ export async function POST(request: Request, context: Context) {
 					status: "ACTIVE",
 					startDate,
 					dueDate,
-					amountPaid: current.refundableDeposit,
+					amountPaid: amountDue,
 					paidAt: startDate,
 				},
 			});
@@ -66,7 +67,7 @@ export async function POST(request: Request, context: Context) {
 				entity: "rental",
 				entityId: current.id,
 				metadata: {
-					amountPaid: current.refundableDeposit,
+					amountPaid: amountDue,
 					rentalFee: current.total,
 					refundableDeposit: current.refundableDeposit,
 				},

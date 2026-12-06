@@ -82,4 +82,8 @@ test("rental request hashes normalize book order but distinguish rental mode", (
 	assert.equal(hashRentalRequest(online, "ONLINE"), hashRentalRequest(reordered, "ONLINE"));
 	assert.notEqual(hashRentalRequest(online, "ONLINE"), hashRentalRequest(online, "OFFLINE"));
 	assert.notEqual(hashRentalRequest(online, "ONLINE", "SIMULATED"), hashRentalRequest(online, "ONLINE", "PAYOS"));
+	assert.notEqual(
+		hashRentalRequest(online, "ONLINE"),
+		hashRentalRequest(online.map((item) => item.bookId === "book-a" ? { ...item, days: 5 } : item), "ONLINE"),
+	);
 });

@@ -13,6 +13,7 @@ type Loan = {
 	id: string;
 	startDate: string;
 	dueDate: string;
+	days: number;
 	status: "PENDING" | "ACTIVE" | "RETURNED" | "CANCELLED" | "EXPIRED";
 	rentalMode: "ONLINE" | "OFFLINE";
 	total: number;
@@ -379,6 +380,7 @@ export default function AccountHistoryPage() {
 				{ key: "loans", label: `Phiếu mượn (${loans.length})`, children: <Table rowKey="id" loading={loading} dataSource={visibleLoans} columns={[
 					{ title: "Sách", dataIndex: ["book", "title"] },
 					{ title: "Hình thức", render: (_: unknown, loan: Loan) => <Tag color={loan.rentalMode === "ONLINE" ? "green" : "blue"}>{loan.rentalMode === "ONLINE" ? "Online" : "Offline"}</Tag> },
+					{ title: "Thời hạn", dataIndex: "days", render: (days: number) => `${days} ngày` },
 					{ title: "Ngày mượn", dataIndex: "startDate", render: (_: string, loan: Loan) => loan.status === "PENDING" ? loan.rentalMode === "ONLINE" && loan.loanRequest && ["PAYOS", "PAYOS_SANDBOX", "SEPAY", "SEPAY_TEST"].includes(loan.loanRequest.paymentMethod) ? "Chờ thanh toán" : "Chưa bàn giao" : date(loan.startDate) },
 					{ title: "Hạn trả", dataIndex: "dueDate", render: (_: string, loan: Loan) => loan.status === "PENDING" ? loan.rentalMode === "ONLINE" && loan.loanRequest && ["PAYOS", "PAYOS_SANDBOX", "SEPAY", "SEPAY_TEST"].includes(loan.loanRequest.paymentMethod) ? "Bắt đầu tính sau khi thanh toán" : "Bắt đầu tính sau khi bàn giao" : date(loan.dueDate) },
 					{ title: "Trạng thái", dataIndex: "status", render: (value: Loan["status"]) => <Tag color={value === "ACTIVE" ? "blue" : value === "PENDING" ? "orange" : value === "EXPIRED" ? "red" : "default"}>{value === "PENDING" ? "Chờ bàn giao" : value === "EXPIRED" ? "Hết hạn" : value}</Tag> },

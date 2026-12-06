@@ -4,7 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { QRCode } from "antd";
 import Link from "next/link";
 import styles from "../../commerce-cart.module.css";
-import { getRentalQuote, OFFLINE_REFUND_PERCENT, RENTAL_PERIOD_DAYS } from "@/lib/rental-pricing";
+import {
+	getRentalQuote,
+	OFFLINE_REFUND_PERCENT,
+	RENTAL_DAY_OPTIONS,
+	RENTAL_PERIOD_DAYS,
+} from "@/lib/rental-pricing";
 import { useCatalogBooks } from "@/lib/use-catalog-books";
 import { useCartServerSync } from "@/lib/use-cart-server-sync";
 import { useRentalCartStore } from "@/store/rental-cart-store";
@@ -44,6 +49,7 @@ export default function RentalCartPage() {
 	const items = useRentalCartStore((state) => state.items);
 	const rentalMode = useRentalCartStore((state) => state.rentalMode);
 	const setRentalMode = useRentalCartStore((state) => state.setRentalMode);
+	const setDays = useRentalCartStore((state) => state.setDays);
 	const removeItem = useRentalCartStore((state) => state.removeItem);
 	const clearCart = useRentalCartStore((state) => state.clear);
 	const { books, loading, error: catalogError, retry } = useCatalogBooks(items.map((item) => item.bookId));
@@ -92,8 +98,8 @@ export default function RentalCartPage() {
 		book: books.find((book) => book.id === item.bookId),
 	})), [books, items]);
 	const activeRentalMode = rentalMode ?? "OFFLINE";
-	const quotes = rows.map(({ book }) => book?.salePrice && book.salePrice > 0
-		? getRentalQuote(book.salePrice, activeRentalMode)
+	const quotes = rows.map(({ item, book }) => book?.salePrice && book.salePrice > 0
+		? getRentalQuote(book.salePrice, activeRentalMode, item.days ?? RENTAL_PERIOD_DAYS)
 		: null);
 	const totalDue = quotes.reduce((sum, quote) => sum + (quote?.amountDue ?? 0), 0);
 	const rentalFeeTotal = quotes.reduce((sum, quote) => sum + (quote?.rentalFee ?? 0), 0);
@@ -107,7 +113,7 @@ export default function RentalCartPage() {
 	const fingerprint = JSON.stringify({
 		rentalMode: activeRentalMode,
 		paymentMethod,
-		items: items.map(({ bookId }) => ({ bookId, days: RENTAL_PERIOD_DAYS })).sort((a, b) => a.bookId.localeCompare(b.bookId)),
+		items: items.map(({ bookId, days }) => ({ bookId, days: days ?? RENTAL_PERIOD_DAYS })).sort((a, b) => a.bookId.localeCompare(b.bookId)),
 	});
 
 	const payosLoanRequestId = payosPayment?.loanRequestId;
@@ -160,7 +166,7 @@ export default function RentalCartPage() {
 					"Idempotency-Key": requestRef.current.key,
 				},
 				body: JSON.stringify({
-					items: items.map(({ bookId }) => ({ bookId, days: RENTAL_PERIOD_DAYS })),
+					items: items.map(({ bookId, days }) => ({ bookId, days: days ?? RENTAL_PERIOD_DAYS })),
 					rentalMode: activeRentalMode,
 					paymentMethod: activeRentalMode === "ONLINE" ? paymentMethod : "SIMULATED",
 				}),
@@ -204,7 +210,7 @@ export default function RentalCartPage() {
 				<section className={styles.card}>
 					<span className={styles.eyebrow}>THUÊ SÁCH</span>
 					<h1 className={styles.title}>Giỏ thuê sách</h1>
-					<p className={styles.intro}>Chọn hình thức thuê. Mỗi lượt thuê có thời hạn cố định {RENTAL_PERIOD_DAYS} ngày.</p>
+					<p className={styles.intro}>Chọn riêng thời hạn cho từng sách: 3, 5 hoặc 7 ngày. Phí thuê được tính theo tỷ lệ trên gói 7 ngày.</p>
 					{cartSync.status === "synced" && <div className={styles.notice}>Giỏ thuê đã được đồng bộ với tài khoản.</div>}
 					{cartSync.error && <div className={styles.error} role="alert">{cartSync.error} <button type="button" onClick={() => void cartSync.retry()}>Thử đồng bộ lại</button></div>}
 
@@ -254,8 +260,8 @@ export default function RentalCartPage() {
 									)}
 								</>
 							) : activeRentalMode === "OFFLINE"
-								? "Đã tạo phiếu thuê bản in ở trạng thái chờ bàn giao. Thời hạn 7 ngày và khoản thu mô phỏng chỉ bắt đầu khi nhân viên xác nhận giao sách."
-								: "Đã tạo lượt thuê online đang hoạt động; thời hạn 7 ngày bắt đầu ngay và thanh toán được mô phỏng."}{" "}
+								? "Đã tạo phiếu thuê bản in ở trạng thái chờ bàn giao. Thời hạn đã chọn và khoản thu chỉ bắt đầu khi nhân viên xác nhận giao sách."
+								: "Đã tạo lượt thuê online đang hoạt động với thời hạn đã chọn; thanh toán được mô phỏng."}{" "}
 							{!payosPayment && <>Xem thông tin tại <Link href="/account/history">lịch sử giao dịch</Link>.</>}
 						</div>
 					) : !items.length ? (
@@ -305,6 +311,16 @@ export default function RentalCartPage() {
 												{quote && activeRentalMode === "OFFLINE" && (
 													<p>Cọc {formatPrice(quote.amountDue - quote.rentalFee)} · Tổng thu mô phỏng {formatPrice(quote.amountDue)} · Hoàn cọc {formatPrice(Math.round(quote.refundableDeposit * OFFLINE_REFUND_PERCENT / 100))} nếu trả đúng hạn</p>
 												)}
+												<label className={styles.fieldLabel}>
+													Thời hạn thuê
+													<select
+														aria-label={`Thời hạn thuê ${book?.title ?? "sách"}`}
+														value={item.days ?? RENTAL_PERIOD_DAYS}
+														onChange={(event) => setDays(item.bookId, Number(event.target.value))}
+													>
+														{RENTAL_DAY_OPTIONS.map((days) => <option key={days} value={days}>{days} ngày</option>)}
+													</select>
+												</label>
 												{book && !availableForMode && (
 													<p className={styles.error}>
 														{activeRentalMode === "ONLINE" ? "Sách chưa có ebook hợp lệ." : "Sách bản in đã hết."}
@@ -348,13 +364,13 @@ export default function RentalCartPage() {
 								<div className={styles.notice}>
 									{activeRentalMode === "ONLINE"
 										? paymentMethod === "PAYOS" || paymentMethod === "SEPAY"
-											? `Giá online bằng 70% giá bán cho 7 ngày. Quyền đọc và thời hạn chỉ bắt đầu sau khi webhook ${paymentMethod === "SEPAY" ? "SePay" : "PayOS"} xác nhận đã nhận đủ tiền.`
+											? `Phí thuê online được tính theo thời hạn đã chọn, theo tỷ lệ từ gói 7 ngày. Quyền đọc và thời hạn chỉ bắt đầu sau khi webhook ${paymentMethod === "SEPAY" ? "SePay" : "PayOS"} xác nhận đã nhận đủ tiền.`
 											: paymentMethod === "PAYOS_SANDBOX"
 												? "Sandbox tạo QR mô phỏng và cho phép bạn giả lập xác nhận thanh toán. Không chuyển tiền thật, không gọi PayOS."
 												: paymentMethod === "SEPAY_TEST"
 													? "SePay Test mode xác nhận bằng giao dịch mô phỏng trên tài khoản thử nghiệm; không chuyển tiền thật."
-											: "Giá online bằng 70% giá bán cho 7 ngày; không phụ thuộc tồn kho bản in nhưng cần ebook hợp lệ. Lượt thuê bắt đầu ngay và thanh toán được mô phỏng."
-										: "Phí thuê bản in bằng 60% giá bán và cọc 40%; nhân viên thu mô phỏng tổng 100% khi bàn giao. Hủy được khi còn chờ bàn giao, sau khi bắt đầu thuê không thể hủy. Trả đúng hạn được hoàn mô phỏng cọc; trả trễ không được hoàn. Không có phí phát sinh ngoài chính sách hiện hành."}
+											: "Phí thuê online được tính theo tỷ lệ từ gói 7 ngày; không phụ thuộc tồn kho bản in nhưng cần ebook hợp lệ. Lượt thuê bắt đầu ngay và thanh toán được mô phỏng."
+										: "Phí thuê bản in được tính theo thời hạn đã chọn, cọc bằng 40% giá bán; nhân viên thu phí thuê và cọc khi bàn giao. Hủy được khi còn chờ bàn giao, sau khi bắt đầu thuê không thể hủy. Trả đúng hạn được hoàn mô phỏng cọc; trả trễ không được hoàn."}
 								</div>
 							</div>
 
