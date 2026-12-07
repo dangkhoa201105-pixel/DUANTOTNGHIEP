@@ -35,9 +35,44 @@ const spec = {
 					},
 				},
 			},
+			BookNestCoinWalletResponse: {
+				type: "object",
+				properties: {
+					balance: { type: "integer", minimum: 0 },
+					transactions: {
+						type: "array",
+						items: {
+							type: "object",
+							properties: {
+								id: { type: "string" },
+								type: { type: "string", enum: ["EARN", "SPEND", "REFUND", "ADJUST"] },
+								amount: { type: "integer" },
+								balanceAfter: { type: "integer", minimum: 0 },
+								description: { type: "string" },
+								createdAt: { type: "string", format: "date-time" },
+							},
+							required: ["id", "type", "amount", "balanceAfter", "description", "createdAt"],
+						},
+					},
+				},
+				required: ["balance", "transactions"],
+			},
 		},
 	},
 	paths: {
+		"/api/account/coins": {
+			get: {
+				summary: "Read the current account's BookNest Xu balance and recent transactions",
+				security: [{ booknestCookie: [] }],
+				responses: {
+					"200": {
+						description: "Coin balance and up to 100 recent transactions",
+						content: { "application/json": { schema: { $ref: "#/components/schemas/BookNestCoinWalletResponse" } } },
+					},
+					"401": { description: "Unauthenticated" },
+				},
+			},
+		},
 		"/api/books": {
 			get: {
 				summary: "Search and filter catalog",
@@ -341,7 +376,7 @@ const spec = {
 				responses: { "200": { description: "Paginated orders" } },
 			},
 			post: {
-				summary: "Create a book purchase with cash, simulation, or explicitly enabled PayOS checkout",
+				summary: "Create a book purchase; optionally redeem coins using coinsToUse (1 coin = 10 VND, combined voucher/coin discount capped at 30% of book subtotal)",
 				security: [{ booknestCookie: [] }],
 				parameters: [{ name: "Idempotency-Key", in: "header", schema: { type: "string", minLength: 8, maxLength: 128 } }],
 				responses: { "201": { description: "Order created; PayOS orders include QR details after the shipping fee is quoted" }, "409": { description: "Stock unavailable or duplicate request" }, "503": { description: "PayOS is disabled or not configured" } },

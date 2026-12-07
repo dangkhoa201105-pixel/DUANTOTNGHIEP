@@ -50,6 +50,8 @@ type Order = {
 	deliveryNote: string | null;
 	shippingMethod: "STANDARD" | "EXPRESS" | null;
 	discountAmount: number;
+	coinsSpent: number;
+	coinDiscount: number;
 	voucherCode: string | null;
 	shipment: { carrier: string | null; serviceName: string | null; trackingNumber: string | null; trackingUrl: string | null; shippedAt: string | null; deliveredAt: string | null } | null;
 	statusHistory: Array<{ orderStatus: Order["status"]; deliveryStatus: Order["deliveryStatus"]; paymentStatus: Order["paymentStatus"]; note: string | null; createdAt: string }>;
@@ -408,6 +410,7 @@ export default function AccountHistoryPage() {
 						? <>{order.recipientName} · {order.recipientPhone}<br />{[order.addressDetail, order.addressWard, order.addressDistrict, order.addressProvince].filter(Boolean).join(", ")}{order.deliveryNote && <><br />Ghi chú: {order.deliveryNote}</>}</>
 						: "Đơn cũ · không có địa chỉ giao" },
 					{ title: "Giảm giá", render: (_: unknown, order: Order) => order.discountAmount > 0 ? `${currency(order.discountAmount)}${order.voucherCode ? ` · ${order.voucherCode}` : ""}` : "—" },
+					{ title: "BookNest Xu", render: (_: unknown, order: Order) => order.coinsSpent > 0 ? `${order.coinsSpent.toLocaleString("vi-VN")} xu · giảm ${currency(order.coinDiscount)}` : "—" },
 					{ title: "Phí giao", render: (_: unknown, order: Order) => order.shippingFee === null
 						? order.deliveryStatus === "AWAITING_QUOTE" ? `Chờ nhân viên báo · ${order.shippingMethod === "EXPRESS" ? "Nhanh" : "Tiêu chuẩn"}` : "—"
 						: <>{currency(order.shippingFee)} · {order.shippingMethod === "EXPRESS" ? "Nhanh" : order.shippingMethod === "STANDARD" ? "Tiêu chuẩn" : "—"}</> },

@@ -95,6 +95,13 @@ enum VoucherDiscountType {
   PERCENT
 }
 
+enum CoinTransactionType {
+  EARN
+  SPEND
+  REFUND
+  ADJUST
+}
+
 enum CopyStatus {
   AVAILABLE
   ON_LOAN
@@ -169,6 +176,8 @@ model User {
   notifications       Notification[]
   securityAlerts      SecurityAlert[]
   readingProfile      ReadingProfile?
+  coinWallet          CoinWallet?
+  coinTransactions    CoinTransaction[]
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
 }
@@ -516,6 +525,8 @@ model Order {
   deliveryNote      String?
   shippingMethod    ShippingMethod?
   discountAmount    Int                  @default(0)
+  coinsSpent        Int                  @default(0)
+  coinDiscount      Int                  @default(0)
   voucherCode       String?
   addressId         String?
   voucherId         String?
@@ -536,6 +547,7 @@ model Order {
   shipment          Shipment?
   statusHistory     OrderStatusHistory[]
   voucherRedemption VoucherRedemption?
+  coinTransactions  CoinTransaction[]
   createdAt         DateTime             @default(now())
   updatedAt         DateTime             @updatedAt
 
@@ -543,6 +555,34 @@ model Order {
   @@index([status, paymentStatus])
   @@index([addressId])
   @@index([voucherId])
+}
+
+model CoinWallet {
+  userId    String   @id
+  balance   Int      @default(0)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model CoinTransaction {
+  id             String              @id @default(cuid())
+  userId         String
+  orderId        String?
+  type           CoinTransactionType
+  amount         Int
+  balanceAfter   Int
+  sourceType     String
+  sourceId       String
+  idempotencyKey String              @unique
+  description    String
+  user           User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  order          Order?              @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  createdAt      DateTime            @default(now())
+
+  @@unique([userId, sourceType, sourceId, type])
+  @@index([userId, createdAt])
+  @@index([orderId])
 }
 
 model SePayTransaction {

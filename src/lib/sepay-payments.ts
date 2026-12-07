@@ -4,6 +4,7 @@ import { recordInventoryMovement } from "@/lib/library";
 import { recordOrderStatusHistory } from "@/lib/order-history";
 import { prisma } from "@/lib/prisma";
 import { releaseVoucherRedemption } from "@/lib/vouchers";
+import { refundOrderCoins } from "@/lib/coin-ledger";
 import { writeAuditLog } from "@/lib/audit";
 import {
 	buildSePayQrPayload,
@@ -207,6 +208,7 @@ async function expireOrderInTransaction(tx: Prisma.TransactionClient, orderId: s
 	if (!expired) throw new Error("SEPAY_ORDER_NOT_FOUND");
 	await recordOrderStatusHistory(tx, expired, { note: "Đơn SePay hết hạn; tồn kho bán được hoàn lại." });
 	await releaseVoucherRedemption(tx, order.id);
+	await refundOrderCoins(tx, order.id);
 	for (const item of order.items) {
 		await tx.book.update({ where: { id: item.bookId }, data: { saleStock: { increment: item.quantity } } });
 		await recordInventoryMovement(tx, {

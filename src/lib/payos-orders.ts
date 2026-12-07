@@ -6,6 +6,7 @@ import { recordInventoryMovement } from "@/lib/library";
 import { writeAuditLog } from "@/lib/audit";
 import { recordOrderStatusHistory } from "@/lib/order-history";
 import { releaseVoucherRedemption } from "@/lib/vouchers";
+import { refundOrderCoins } from "@/lib/coin-ledger";
 import { getPayosConfiguration, isPayosPaymentsEnabled } from "@/lib/payos";
 
 type PayosOrder = {
@@ -193,6 +194,7 @@ async function expirePayosOrder(orderId: string) {
 		if (!expiredOrder) throw new Error("PAYOS_ORDER_NOT_FOUND");
 		await recordOrderStatusHistory(tx, expiredOrder, { note: "Đơn PayOS hết hạn; tồn kho bán được hoàn lại." });
 		await releaseVoucherRedemption(tx, order.id);
+		await refundOrderCoins(tx, order.id);
 		for (const item of order.items) {
 			await tx.book.update({
 				where: { id: item.bookId },

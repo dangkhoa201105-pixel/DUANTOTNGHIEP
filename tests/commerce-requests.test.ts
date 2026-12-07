@@ -67,6 +67,10 @@ test("purchase request hashes include delivery option and voucher", () => {
 		hashPurchaseRequest(items, "SIMULATED", address, "STANDARD", "BOOK10"),
 		hashPurchaseRequest(items, "SIMULATED", address, "STANDARD", null),
 	);
+	assert.notEqual(
+		hashPurchaseRequest(items, "SIMULATED", address, "STANDARD", null, 100),
+		hashPurchaseRequest(items, "SIMULATED", address, "STANDARD", null, 200),
+	);
 });
 
 test("rental request hashes normalize book order but distinguish rental mode", () => {

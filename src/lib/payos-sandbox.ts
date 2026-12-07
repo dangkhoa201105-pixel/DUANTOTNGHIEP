@@ -4,6 +4,7 @@ import { recordInventoryMovement } from "@/lib/library";
 import { recordOrderStatusHistory } from "@/lib/order-history";
 import { prisma } from "@/lib/prisma";
 import { releaseVoucherRedemption } from "@/lib/vouchers";
+import { refundOrderCoins } from "@/lib/coin-ledger";
 
 const paymentWindowMs = 30 * 60 * 1000;
 
@@ -288,6 +289,7 @@ export async function expirePayosSandboxPayments(now = new Date()) {
 			});
 			if (changed.count !== 1) return false;
 			await releaseVoucherRedemption(tx, order.id);
+			await refundOrderCoins(tx, order.id);
 			const updated = await tx.order.findUniqueOrThrow({ where: { id } });
 			await recordOrderStatusHistory(tx, updated, { note: "PayOS sandbox QR hết hạn; không có giao dịch tiền thật." });
 			for (const item of order.items) {

@@ -7,6 +7,8 @@ import { prisma } from "@/lib/prisma";
 import { calculateVoucherDiscount, normalizeVoucherCode } from "@/lib/vouchers";
 import { recordOrderStatusHistory } from "@/lib/order-history";
 import { getShippingFee } from "@/lib/delivery-pricing";
+import { getCoinDiscount, getMaxRedeemableCoins } from "@/lib/booknest-coins";
+import { spendCoinsForOrder } from "@/lib/coin-ledger";
 
 type PurchaseItemInput = { bookId: string; quantity: number };
 type PurchaseOrder = Prisma.OrderGetPayload<{ include: { items: true } }>;
@@ -19,8 +21,10 @@ export async function createPurchaseOrder(input: {
 	address?: PurchaseAddress;
 	addressId?: string | null;
 	voucherCode?: string | null;
+	coinsToUse?: number;
 	idempotencyKey: string | null;
 }) {
+	const coinsToUse = input.coinsToUse ?? 0;
 	const quantities = aggregatePurchaseItems(input.items);
 	const addressRecord = input.addressId
 		? await prisma.userAddress.findFirst({ where: { id: input.addressId, userId: input.userId } })
@@ -39,7 +43,7 @@ export async function createPurchaseOrder(input: {
 		: input.address ?? null;
 	if (!address) throw new Error("ADDRESS_REQUIRED");
 	const voucherCode = input.voucherCode ? normalizeVoucherCode(input.voucherCode) : null;
-	const requestHash = hashPurchaseRequest(quantities, input.paymentMethod, address, input.shippingMethod, voucherCode);
+	const requestHash = hashPurchaseRequest(quantities, input.paymentMethod, address, input.shippingMethod, voucherCode, coinsToUse);
 
 	if (input.idempotencyKey) {
 		const previous = await prisma.order.findUnique({
@@ -101,8 +105,19 @@ export async function createPurchaseOrder(input: {
 				voucher = { id: configuredVoucher.id, discountAmount };
 			}
 			const payableSubtotal = total - (voucher?.discountAmount ?? 0);
+			const wallet = coinsToUse > 0
+				? await tx.coinWallet.findUnique({ where: { userId: input.userId }, select: { balance: true } })
+				: null;
+			const maxRedeemableCoins = getMaxRedeemableCoins({
+				balance: wallet?.balance ?? 0,
+				productSubtotal: total,
+				voucherDiscount: voucher?.discountAmount ?? 0,
+			});
+			if (coinsToUse > maxRedeemableCoins) throw new Error("COINS_UNAVAILABLE");
+			const coinDiscount = getCoinDiscount(coinsToUse);
+			const payableProductTotal = payableSubtotal - coinDiscount;
 			const shippingFee = getShippingFee(input.shippingMethod);
-			const payableTotal = payableSubtotal + shippingFee;
+			const payableTotal = payableProductTotal + shippingFee;
 			if (!Number.isSafeInteger(payableTotal) || payableTotal > 2_000_000_000) {
 				throw new Error("ORDER_TOTAL_TOO_LARGE");
 			}
@@ -132,6 +147,8 @@ export async function createPurchaseOrder(input: {
 					total: payableTotal,
 					shippingFee,
 					discountAmount: voucher?.discountAmount ?? 0,
+					coinsSpent: coinsToUse,
+					coinDiscount,
 					voucherCode,
 					voucherId: voucher?.id ?? null,
 					recipientName: address.recipientName,
@@ -157,6 +174,11 @@ export async function createPurchaseOrder(input: {
 				},
 				include: { items: true },
 			});
+			await spendCoinsForOrder(tx, {
+				userId: input.userId,
+				orderId: created.id,
+				coins: coinsToUse,
+			});
 			if (voucher) {
 				await tx.voucherRedemption.create({
 					data: {
@@ -176,7 +198,15 @@ export async function createPurchaseOrder(input: {
 				action: "order.created",
 				entity: "order",
 				entityId: created.id,
-				metadata: { total: created.total, subtotal: created.subtotal, discountAmount: created.discountAmount, shippingFee: created.shippingFee, paymentMethod: created.paymentMethod },
+				metadata: {
+					total: created.total,
+					subtotal: created.subtotal,
+					discountAmount: created.discountAmount,
+					coinsSpent: created.coinsSpent,
+					coinDiscount: created.coinDiscount,
+					shippingFee: created.shippingFee,
+					paymentMethod: created.paymentMethod,
+				},
 			});
 			return created;
 		});

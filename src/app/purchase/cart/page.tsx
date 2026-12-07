@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { QRCode } from "antd";
 import styles from "../../commerce-cart.module.css";
+import { getCoinDiscount, getMaxRedeemableCoins } from "@/lib/booknest-coins";
 import { getShippingFee } from "@/lib/delivery-pricing";
 import { useCatalogBooks } from "@/lib/use-catalog-books";
 import { useCartServerSync } from "@/lib/use-cart-server-sync";
@@ -20,6 +21,7 @@ function getOrderResponse(payload: unknown) {
 	if (!payload || typeof payload !== "object") return null;
 	return {
 		id: "id" in payload && typeof payload.id === "string" ? payload.id : "",
+		coinDiscount: "coinDiscount" in payload && typeof payload.coinDiscount === "number" ? payload.coinDiscount : 0,
 	};
 }
 
@@ -83,15 +85,34 @@ export default function PurchaseCartPage() {
 	const [appliedVoucher, setAppliedVoucher] = useState<{ code: string; subtotal: number; discountAmount: number } | null>(null);
 	const [checkingVoucher, setCheckingVoucher] = useState(false);
 	const [voucherMessage, setVoucherMessage] = useState("");
+	const [coinBalance, setCoinBalance] = useState(0);
+	const [coinWalletError, setCoinWalletError] = useState("");
+	const [coinsToUse, setCoinsToUse] = useState(0);
 	const [submitting, setSubmitting] = useState(false);
 	const [error, setError] = useState("");
 	const [needsLogin, setNeedsLogin] = useState(false);
 	const [completedOrderId, setCompletedOrderId] = useState("");
+	const [completedCoinDiscount, setCompletedCoinDiscount] = useState(0);
 	const [sepayPayment, setSepayPayment] = useState<ReturnType<typeof getSePayPayment>>(null);
 	const [sepayPaymentStatus, setSepayPaymentStatus] = useState<"PENDING" | "PAID" | "EXPIRED">("PENDING");
 	const [sepayStatusError, setSepayStatusError] = useState("");
 	const requestRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
+	useEffect(() => {
+		void fetch("/api/account/coins", { cache: "no-store" }).then(async (response) => {
+			if (response.status === 401) return;
+			const result: unknown = await response.json().catch(() => null);
+			if (!response.ok || !result || typeof result !== "object" ||
+				!("balance" in result) || typeof result.balance !== "number" ||
+				!Number.isSafeInteger(result.balance) || result.balance < 0) {
+				throw new Error(getResponseMessage(result, "Không thể tải số dư xu BookNest."));
+			}
+			setCoinBalance(result.balance);
+			setCoinWalletError("");
+		}).catch((loadError: unknown) => {
+			setCoinWalletError(loadError instanceof Error ? loadError.message : "Không thể tải số dư xu BookNest.");
+		});
+	}, []);
 	useEffect(() => {
 		void fetch("/api/account/addresses", { cache: "no-store" }).then(async (response) => {
 			if (response.status === 401) return;
@@ -139,6 +160,9 @@ export default function PurchaseCartPage() {
 	const total = rows.reduce((sum, row) => sum + (row.book?.salePrice ?? 0) * row.item.quantity, 0);
 	const voucherIsCurrent = appliedVoucher?.subtotal === total;
 	const discountAmount = voucherIsCurrent ? appliedVoucher.discountAmount : 0;
+	const maxRedeemableCoins = getMaxRedeemableCoins({ balance: coinBalance, productSubtotal: total, voucherDiscount: discountAmount });
+	const coinsToUseNow = Math.min(coinsToUse, maxRedeemableCoins);
+	const coinDiscount = getCoinDiscount(coinsToUseNow);
 	const shippingFee = getShippingFee(shippingMethod);
 	const invalidItems = rows.some(({ item, book }) =>
 		!book || !book.salePrice || book.salePrice <= 0 || item.quantity > 10 || item.quantity > book.saleStock,
@@ -157,6 +181,7 @@ export default function PurchaseCartPage() {
 		shippingMethod,
 		savedAddress: selectedAddress ?? null,
 		voucherCode: voucherIsCurrent ? appliedVoucher.code : "",
+		coinsToUse: coinsToUseNow,
 		address: Object.fromEntries(Object.entries(address).map(([key, value]) => [key, value.trim()])),
 	});
 
@@ -241,6 +266,7 @@ export default function PurchaseCartPage() {
 				body: JSON.stringify({
 					items: items.map(({ bookId, quantity }) => ({ bookId, quantity })),
 					paymentMethod,
+					coinsToUse: coinsToUseNow,
 					shippingMethod,
 					...(voucherIsCurrent ? { voucherCode: appliedVoucher.code } : {}),
 					...(selectedAddressId ? { addressId: selectedAddressId } : {
@@ -255,6 +281,7 @@ export default function PurchaseCartPage() {
 			}
 			const order = getOrderResponse(payload);
 			if (!order?.id) throw new Error("Phản hồi tạo đơn không hợp lệ. Hãy xem lịch sử đơn hàng trước khi thử lại.");
+			setCompletedCoinDiscount(order.coinDiscount);
 			if (paymentMethod === "SEPAY" || paymentMethod === "SEPAY_TEST") {
 				const paymentResponse = await fetch(`/api/orders/${order.id}/sepay-checkout`, { method: "POST" });
 				const paymentPayload: unknown = await paymentResponse.json().catch(() => null);
@@ -332,6 +359,7 @@ export default function PurchaseCartPage() {
 									? <>Đơn mua {completedOrderId} đã được tạo. Thanh toán tiền mặt khi nhận hàng; phí giao đã được tính. </>
 									: <>Đơn mua {completedOrderId} đã được tạo với phí giao hàng cố định. Theo dõi và thanh toán tại </>
 								}
+								{completedCoinDiscount > 0 && <p>Đã dùng xu giảm {formatPrice(completedCoinDiscount)}.</p>}
 								<Link href="/account/history">lịch sử giao dịch</Link>.
 							</div>
 						) : (
@@ -407,7 +435,29 @@ export default function PurchaseCartPage() {
 							{discountAmount > 0 && <>
 								<div className={styles.summary}><span>Giảm giá</span><strong>−{formatPrice(discountAmount)}</strong></div>
 							</>}
-							<div className={styles.summary}><span>Tổng cần thanh toán</span><strong>{formatPrice(total - discountAmount + shippingFee)}</strong></div>
+							<div className={styles.checkoutFields}>
+								<label className={styles.fieldLabel}>
+									Dùng BookNest Xu (tối đa {maxRedeemableCoins.toLocaleString("vi-VN")} xu)
+									<input
+										type="number"
+										min={0}
+										max={maxRedeemableCoins}
+										step={1}
+										value={coinsToUseNow}
+										onChange={(event) => {
+											const value = Number(event.target.value);
+											setCoinsToUse(Number.isSafeInteger(value) ? Math.min(Math.max(value, 0), maxRedeemableCoins) : 0);
+										}}
+										disabled={maxRedeemableCoins === 0}
+									/>
+								</label>
+								{coinBalance > 0 && <p>{coinBalance.toLocaleString("vi-VN")} xu trong ví · 100 xu = 1.000đ.</p>}
+								{coinWalletError && <p className={styles.feedback} role="status">{coinWalletError} Bạn vẫn có thể đặt hàng mà không dùng xu.</p>}
+								{coinDiscount > 0 && <div className={styles.summary}><span>Giảm từ xu</span><strong>−{formatPrice(coinDiscount)}</strong></div>}
+								{coinsToUseNow > 0 && <p>Voucher và xu kết hợp giảm tối đa 30% giá sách; phí giao hàng không áp dụng giảm xu.</p>}
+								<Link href="/account/coins">Xem ví và lịch sử BookNest Xu</Link>
+							</div>
+							<div className={styles.summary}><span>Tổng cần thanh toán</span><strong>{formatPrice(total - discountAmount - coinDiscount + shippingFee)}</strong></div>
 
 							<div className={styles.checkoutFields}>
 								<label className={styles.fieldLabel}>

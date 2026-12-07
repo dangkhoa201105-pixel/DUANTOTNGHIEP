@@ -162,6 +162,16 @@ SePay signs the timestamp and exact raw request body with HMAC-SHA256. BookNest 
 
 `GET /api/payments/sepay/status` returns only `liveReady` and `testReady` booleans. Restart the application after changing settings. Confirm configuration, QR amount/reference, webhook delivery, duplicate delivery, amount mismatch, and expiry in SePay Test mode before enabling live checkout. An actual live transfer is still required to prove the bank connection end to end.
 
+## BookNest Xu (MVP)
+
+The MVP adds a user coin wallet and a server-written transaction ledger. A coin is worth 10 VND (100 coins = 1,000 VND). Customers can redeem coins only on purchase orders, never on rentals or shipping, and coin discounts can use at most the remaining portion of a 30% combined product-discount limit after a voucher. Coin balances cannot be transferred, withdrawn, or expired.
+
+The server reserves redeemed coins in the same transaction that creates the order. It refunds those coins if the unpaid order is cancelled or expires. Coins are earned only when staff records an order as delivered and it is paid (including cash-on-delivery collected at handover): 1 coin per 1,000 VND of product subtotal remaining after voucher and coin discounts. The order transition and coin credit share one database transaction; unique ledger idempotency keys prevent duplicate credits. Existing orders are not backfilled. Account holders can view their balance and the latest 100 ledger entries at `/account/coins`.
+
+This MVP does not include Lucky Spin, quests, voucher issuance, or admin coin adjustments. The purchase-return/refund workflow is not part of the current application; if one is introduced, it must reverse/reconcile coin rewards before being used for orders that have already earned coins.
+
+The additive migration is `prisma/migrations/20261207120000_booknest_coins_mvp`. This change only creates coin tables and adds non-null defaulted columns to `Order`; it does not migrate or rewrite existing book, order, or voucher records. Do not manually run `prisma migrate deploy` against production during development. The existing production build script applies pending migrations, so validate the SQL on a disposable migrated test database and review the intended production target before deploying.
+
 ## OpenAPI
 
 The generated API contract is available from the running application at:

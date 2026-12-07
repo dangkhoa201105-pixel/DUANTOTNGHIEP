@@ -12,6 +12,7 @@ import { createPurchaseOrder } from "@/lib/services/purchase-service";
 const schema = z.object({
 	items: z.array(z.object({ bookId: z.string().min(1), quantity: z.coerce.number().int().min(1).max(10) })).min(1).max(30),
 	paymentMethod: z.enum(["CASH", "SIMULATED", "PAYOS", "PAYOS_SANDBOX", "SEPAY", "SEPAY_TEST"]),
+	coinsToUse: z.coerce.number().int().min(0).max(200_000_000).default(0),
 	shippingMethod: z.enum(["STANDARD", "EXPRESS"]).default("STANDARD"),
 	voucherCode: z.string().trim().min(3).max(32).optional().nullable(),
 	addressId: z.string().min(1).optional(),
@@ -125,6 +126,7 @@ export async function POST(request: Request) {
 			paymentMethod: input.data.paymentMethod,
 			shippingMethod: input.data.shippingMethod,
 			voucherCode: input.data.voucherCode,
+			coinsToUse: input.data.coinsToUse,
 			address: input.data.address,
 			addressId: input.data.addressId,
 			idempotencyKey,
@@ -142,6 +144,12 @@ export async function POST(request: Request) {
 		}
 		if (error instanceof Error && error.message === "VOUCHER_UNAVAILABLE") {
 			return NextResponse.json({ message: "Mã giảm giá không còn hiệu lực hoặc không áp dụng cho đơn hàng này" }, { status: 409 });
+		}
+		if (error instanceof Error && error.message === "COINS_UNAVAILABLE") {
+			return NextResponse.json({ message: "Số xu sử dụng vượt giới hạn đơn hàng hoặc số dư hiện tại" }, { status: 409 });
+		}
+		if (error instanceof Error && error.message === "COINS_BALANCE_CHANGED") {
+			return NextResponse.json({ message: "Số dư xu vừa thay đổi. Hãy tải lại trang giỏ hàng và thử lại" }, { status: 409 });
 		}
 		if (error instanceof Error && error.message === "ITEM_QUANTITY_TOO_LARGE") {
 			return NextResponse.json({ message: "Mỗi đầu sách chỉ được đặt tối đa 10 cuốn" }, { status: 400 });

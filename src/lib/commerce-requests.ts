@@ -31,6 +31,7 @@ export function hashPurchaseRequest(
 	address: PurchaseAddress,
 	shippingMethod: ShippingMethod = "STANDARD",
 	voucherCode: string | null = null,
+	coinsToUse = 0,
 ) {
 	return createHash("sha256")
 		.update(JSON.stringify({
@@ -38,6 +39,7 @@ export function hashPurchaseRequest(
 			paymentMethod,
 			shippingMethod,
 			voucherCode,
+			coinsToUse,
 			address,
 		}))
 		.digest("hex");

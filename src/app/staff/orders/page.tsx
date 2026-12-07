@@ -28,6 +28,9 @@ type Order = {
 	sepayPaymentCode: string | null;
 	paymentQrCode: string | null;
 	subtotal: number;
+	discountAmount: number;
+	coinsSpent: number;
+	coinDiscount: number;
 	shippingFee: number | null;
 	total: number;
 	recipientName: string | null;
@@ -155,6 +158,11 @@ export default function StaffOrdersPage() {
 					: "Đơn cũ · không có địa chỉ giao hàng" },
 				{ title: "Hình thức giao", render: (_: unknown, order: Order) => order.shippingMethod === "EXPRESS" ? "Nhanh" : order.shippingMethod === "STANDARD" ? "Tiêu chuẩn" : "—" },
 				{ title: "Tiền sách", render: (_: unknown, order: Order) => currency(order.subtotal) },
+				{ title: "Giảm giá", render: (_: unknown, order: Order) => <>
+					{order.discountAmount > 0 && <div>Voucher: {currency(order.discountAmount)}</div>}
+					{order.coinsSpent > 0 && <div>{order.coinsSpent.toLocaleString("vi-VN")} xu: −{currency(order.coinDiscount)}</div>}
+					{order.discountAmount === 0 && order.coinsSpent === 0 && "—"}
+				</> },
 				{ title: "Phí giao", render: (_: unknown, order: Order) => order.shippingFee === null
 					? "Chưa báo"
 					: currency(order.shippingFee) },

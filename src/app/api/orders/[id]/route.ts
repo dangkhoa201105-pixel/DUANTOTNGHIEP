@@ -5,6 +5,7 @@ import { recordInventoryMovement } from "@/lib/library";
 import { recordOrderStatusHistory } from "@/lib/order-history";
 import { prisma } from "@/lib/prisma";
 import { releaseVoucherRedemption } from "@/lib/vouchers";
+import { refundOrderCoins } from "@/lib/coin-ledger";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -43,6 +44,7 @@ export async function PATCH(_: Request, context: Context) {
 			});
 			if (changed.count !== 1) throw new Error("ORDER_CANNOT_CANCEL");
 			await releaseVoucherRedemption(tx, id);
+			await refundOrderCoins(tx, id);
 			const cancelledOrder = await tx.order.findUnique({ where: { id } });
 			if (!cancelledOrder) throw new Error("ORDER_NOT_FOUND");
 			await recordOrderStatusHistory(tx, cancelledOrder, { actorId: session.userId, note: "Đơn hàng đã được hủy trước khi thanh toán." });

@@ -3,6 +3,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { recordOrderStatusHistory } from "@/lib/order-history";
 import { calculateVoucherDiscount, normalizeVoucherCode } from "@/lib/vouchers";
 import { prisma } from "@/lib/prisma";
+import { awardDeliveredOrderCoins } from "@/lib/coin-ledger";
 
 export async function quoteOrderShippingFee(input: {
 	orderId: string;
@@ -115,16 +116,27 @@ export async function advanceOrderDelivery(input: {
 		}
 		const updated = await tx.order.findUnique({ where: { id: order.id }, include: { items: true } });
 		if (!updated) throw new Error("ORDER_NOT_FOUND");
+		const earnedCoins = input.action === "DELIVER"
+			? await awardDeliveredOrderCoins(tx, {
+				userId: updated.userId,
+				orderId: updated.id,
+				productSubtotal: updated.subtotal,
+				voucherDiscount: updated.discountAmount,
+				coinDiscount: updated.coinDiscount,
+			})
+			: 0;
 		await recordOrderStatusHistory(tx, updated, {
 			actorId: input.actorId,
-			note: input.action === "SHIP" ? "Đơn hàng đã được bàn giao cho đơn vị vận chuyển." : "Đơn hàng đã được giao đến người nhận.",
+			note: input.action === "SHIP"
+				? "Đơn hàng đã được bàn giao cho đơn vị vận chuyển."
+				: `Đơn hàng đã được giao đến người nhận.${earnedCoins > 0 ? ` Tích ${earnedCoins} xu.` : ""}`,
 		});
 		await writeAuditLog(tx, {
 			actorId: input.actorId,
 			action: input.action === "SHIP" ? "order.shipped" : "order.delivered",
 			entity: "order",
 			entityId: order.id,
-			metadata: { paymentMethod: order.paymentMethod, cashCollected: input.action === "DELIVER" && cashOnDelivery },
+			metadata: { paymentMethod: order.paymentMethod, cashCollected: input.action === "DELIVER" && cashOnDelivery, earnedCoins },
 		});
 		return updated;
 	});
