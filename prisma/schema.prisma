@@ -178,6 +178,7 @@ model User {
   readingProfile      ReadingProfile?
   coinWallet          CoinWallet?
   coinTransactions    CoinTransaction[]
+  luckySpins          LuckySpin[]
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
 }
@@ -583,6 +584,21 @@ model CoinTransaction {
   @@unique([userId, sourceType, sourceId, type])
   @@index([userId, createdAt])
   @@index([orderId])
+}
+
+model LuckySpin {
+  id             String   @id @default(cuid())
+  userId         String
+  dayKey         String
+  attempt        Int
+  rewardCoins    Int
+  balanceAfter   Int      @default(0)
+  idempotencyKey String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime @default(now())
+
+  @@unique([userId, dayKey, attempt])
+  @@index([userId, createdAt])
 }
 
 model SePayTransaction {

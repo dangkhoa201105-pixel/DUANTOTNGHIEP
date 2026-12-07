@@ -60,8 +60,28 @@
 	color: #a46643;
 }
 
+.nav .luckySpinLink {
+	padding: 8px 12px;
+	border-radius: 999px;
+	background: #ead9b8;
+	color: var(--green-dark);
+	font-weight: 700;
+}
+
+.nav .luckySpinLink:hover {
+	background: #dfc89f;
+	color: var(--green-dark);
+}
+
 .mobileCarts {
 	display: none;
+}
+
+.mobileLuckySpin {
+	padding: 6px 10px;
+	border-radius: 999px;
+	background: #ead9b8;
+	color: var(--green-dark);
 }
 
 .accountButton {
@@ -788,6 +808,20 @@
 }
 
 @media (max-width: 900px) {
+	.nav {
+		display: none;
+	}
+
+	.mobileCarts {
+		display: flex;
+		justify-content: flex-end;
+		gap: 18px;
+		width: min(100% - 64px, 840px);
+		margin: -3px auto 13px;
+		font-size: 12px;
+		font-weight: 700;
+	}
+
 	.hero {
 		padding: 48px;
 	}
@@ -834,7 +868,7 @@
 
 	.mobileCarts {
 		display: flex;
-		justify-content: flex-end;
+		justify-content: space-between;
 		gap: 18px;
 		width: min(100% - 36px, 520px);
 		margin: -3px auto 13px;

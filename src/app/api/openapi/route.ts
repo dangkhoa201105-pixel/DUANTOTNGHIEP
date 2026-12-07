@@ -57,9 +57,84 @@ const spec = {
 				},
 				required: ["balance", "transactions"],
 			},
+			LuckySpinStateResponse: {
+				type: "object",
+				properties: {
+					balance: { type: "integer", minimum: 0 },
+					dailyLimit: { type: "integer", enum: [3] },
+					used: { type: "integer", minimum: 0, maximum: 3 },
+					remaining: { type: "integer", minimum: 0, maximum: 3 },
+					dayKey: { type: "string", format: "date" },
+					spins: {
+						type: "array",
+						items: {
+							type: "object",
+							properties: {
+								id: { type: "string" },
+								dayKey: { type: "string", format: "date" },
+								attempt: { type: "integer", minimum: 1, maximum: 3 },
+								rewardCoins: { type: "integer", enum: [0, 1, 5, 10, 50] },
+								createdAt: { type: "string", format: "date-time" },
+							},
+							required: ["id", "dayKey", "attempt", "rewardCoins", "createdAt"],
+						},
+					},
+				},
+				required: ["balance", "dailyLimit", "used", "remaining", "dayKey", "spins"],
+			},
+			LuckySpinPlayResponse: {
+				type: "object",
+				properties: {
+					spin: {
+						type: "object",
+						properties: {
+							id: { type: "string" },
+							dayKey: { type: "string", format: "date" },
+							attempt: { type: "integer", minimum: 1, maximum: 3 },
+							rewardCoins: { type: "integer", enum: [0, 1, 5, 10, 50] },
+							createdAt: { type: "string", format: "date-time" },
+						},
+						required: ["id", "dayKey", "attempt", "rewardCoins", "createdAt"],
+					},
+					replayed: { type: "boolean" },
+					state: { $ref: "#/components/schemas/LuckySpinStateResponse" },
+				},
+				required: ["spin", "replayed", "state"],
+			},
 		},
 	},
 	paths: {
+		"/api/lucky-spin": {
+			get: {
+				summary: "Read the current account's daily Lucky Spin allowance and recent results",
+				security: [{ booknestCookie: [] }],
+				responses: {
+					"200": {
+						description: "Current balance, daily limit, and recent spin history",
+						content: { "application/json": { schema: { $ref: "#/components/schemas/LuckySpinStateResponse" } } },
+					},
+					"401": { description: "Unauthenticated" },
+				},
+			},
+			post: {
+				summary: "Perform one free, server-drawn Lucky Spin (up to three per Vietnam calendar day)",
+				security: [{ booknestCookie: [] }],
+				parameters: [{ name: "Idempotency-Key", in: "header", required: true, schema: { type: "string", minLength: 8, maxLength: 128 } }],
+				responses: {
+					"201": {
+						description: "Spin completed and any coin reward credited atomically",
+						content: { "application/json": { schema: { $ref: "#/components/schemas/LuckySpinPlayResponse" } } },
+					},
+					"200": {
+						description: "Idempotent replay of a completed spin",
+						content: { "application/json": { schema: { $ref: "#/components/schemas/LuckySpinPlayResponse" } } },
+					},
+					"400": { description: "Invalid idempotency key" },
+					"401": { description: "Unauthenticated" },
+					"409": { description: "Daily limit reached or concurrent spin conflict" },
+				},
+			},
+		},
 		"/api/account/coins": {
 			get: {
 				summary: "Read the current account's BookNest Xu balance and recent transactions",
