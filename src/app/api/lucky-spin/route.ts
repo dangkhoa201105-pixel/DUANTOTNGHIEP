@@ -36,6 +36,8 @@ export async function POST(request: Request) {
 			dayKey: result.spin.dayKey,
 			attempt: result.spin.attempt,
 			rewardCoins: result.spin.rewardCoins,
+			rewardVoucherPercent: result.spin.rewardVoucherPercent,
+			rewardVoucherCode: result.spin.rewardVoucherCode,
 			createdAt: result.spin.createdAt,
 		};
 		return NextResponse.json({ spin, replayed: result.replayed, state }, {

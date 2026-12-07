@@ -179,6 +179,7 @@ model User {
   coinWallet          CoinWallet?
   coinTransactions    CoinTransaction[]
   luckySpins          LuckySpin[]
+  assignedVouchers    Voucher[]            @relation("AssignedVoucherUser")
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
 }
@@ -316,12 +317,15 @@ model Voucher {
   startsAt    DateTime
   expiresAt   DateTime?
   isActive    Boolean             @default(true)
+  assignedUserId String?
+  assignedUser User?               @relation("AssignedVoucherUser", fields: [assignedUserId], references: [id], onDelete: Cascade)
   orders      Order[]
   redemptions VoucherRedemption[]
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
 
   @@index([isActive, startsAt, expiresAt])
+  @@index([assignedUserId])
 }
 
 model VoucherRedemption {
@@ -592,6 +596,8 @@ model LuckySpin {
   dayKey         String
   attempt        Int
   rewardCoins    Int
+  rewardVoucherPercent Int?
+  rewardVoucherCode String?
   balanceAfter   Int      @default(0)
   idempotencyKey String   @unique
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)

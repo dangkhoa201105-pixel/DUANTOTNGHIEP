@@ -1,7 +1,7 @@
 import { createPayosOrderCode } from "@/lib/payos-orders";
 import { writeAuditLog } from "@/lib/audit";
 import { recordOrderStatusHistory } from "@/lib/order-history";
-import { calculateVoucherDiscount, normalizeVoucherCode } from "@/lib/vouchers";
+import { calculateVoucherDiscount, isVoucherAssignedToUser, normalizeVoucherCode } from "@/lib/vouchers";
 import { prisma } from "@/lib/prisma";
 import { awardDeliveredOrderCoins } from "@/lib/coin-ledger";
 
@@ -189,6 +189,7 @@ export async function validateVoucherForOrder(input: { userId: string; code: str
 	if (
 		!voucher ||
 		!voucher.isActive ||
+		!isVoucherAssignedToUser(voucher.assignedUserId, input.userId) ||
 		voucher.startsAt > now ||
 		(voucher.expiresAt !== null && voucher.expiresAt <= now) ||
 		(voucher.usageLimit !== null && voucher.usedCount >= voucher.usageLimit) ||

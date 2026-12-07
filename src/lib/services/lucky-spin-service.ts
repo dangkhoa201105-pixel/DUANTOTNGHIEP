@@ -1,10 +1,11 @@
-import { randomInt } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
 	getLuckySpinReward,
 	getVietnamDayKey,
 	LUCKY_SPIN_DAILY_LIMIT,
+	LUCKY_SPIN_ROLL_RANGE,
 } from "@/lib/lucky-spin";
 
 export class LuckySpinDailyLimitError extends Error {
@@ -35,7 +36,15 @@ export async function getLuckySpinState(userId: string, now = new Date(), databa
 		database.luckySpin.count({ where: { userId, dayKey } }),
 		database.luckySpin.findMany({
 			where: { userId },
-			select: { id: true, dayKey: true, attempt: true, rewardCoins: true, createdAt: true },
+			select: {
+				id: true,
+				dayKey: true,
+				attempt: true,
+				rewardCoins: true,
+				rewardVoucherPercent: true,
+				rewardVoucherCode: true,
+				createdAt: true,
+			},
 			orderBy: { createdAt: "desc" },
 			take: 20,
 		}),
@@ -56,9 +65,10 @@ export async function playLuckySpin(input: {
 	now?: Date;
 	roll?: number;
 }, database: PrismaClient = prisma) {
-	const dayKey = getVietnamDayKey(input.now);
+	const now = input.now ?? new Date();
+	const dayKey = getVietnamDayKey(now);
 	const idempotencyKey = `lucky-spin:${input.userId}:${input.idempotencyKey}`;
-	const roll = input.roll ?? randomInt(100);
+	const roll = input.roll ?? randomInt(LUCKY_SPIN_ROLL_RANGE);
 
 	for (let retry = 0; retry < 3; retry += 1) {
 		try {
@@ -71,7 +81,7 @@ export async function playLuckySpin(input: {
 
 				const reward = getLuckySpinReward(roll);
 				let balanceAfter = 0;
-				if (reward.coins > 0) {
+				if (reward.kind === "COINS") {
 					const wallet = await tx.coinWallet.upsert({
 						where: { userId: input.userId },
 						create: { userId: input.userId, balance: reward.coins },
@@ -86,18 +96,37 @@ export async function playLuckySpin(input: {
 					});
 					balanceAfter = wallet?.balance ?? 0;
 				}
+				let rewardVoucherCode: string | null = null;
+				if (reward.kind === "VOUCHER") {
+					rewardVoucherCode = `BN${randomBytes(12).toString("hex").toUpperCase()}`;
+					await tx.voucher.create({
+						data: {
+							code: rewardVoucherCode,
+							description: `Voucher giảm ${reward.percent}% từ vòng quay may mắn`,
+							type: "PERCENT",
+							value: reward.percent,
+							minSubtotal: 0,
+							usageLimit: 1,
+							startsAt: now,
+							expiresAt: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
+							assignedUserId: input.userId,
+						},
+					});
+				}
 				const spin = await tx.luckySpin.create({
 					data: {
 						userId: input.userId,
 						dayKey,
 						attempt: used + 1,
-						rewardCoins: reward.coins,
+						rewardCoins: reward.kind === "COINS" ? reward.coins : 0,
+						rewardVoucherPercent: reward.kind === "VOUCHER" ? reward.percent : null,
+						rewardVoucherCode,
 						balanceAfter,
 						idempotencyKey,
 					},
 				});
 
-				if (reward.coins > 0) {
+				if (reward.kind === "COINS") {
 					await tx.coinTransaction.create({
 						data: {
 							userId: input.userId,

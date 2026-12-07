@@ -14,6 +14,8 @@ type LuckySpinRecord = {
 	dayKey: string;
 	attempt: number;
 	rewardCoins: number;
+	rewardVoucherPercent: number | null;
+	rewardVoucherCode: string | null;
 	createdAt: string;
 };
 
@@ -32,6 +34,9 @@ function isLuckySpinRecord(value: unknown): value is LuckySpinRecord {
 		"dayKey" in value && typeof value.dayKey === "string" &&
 		"attempt" in value && typeof value.attempt === "number" && Number.isSafeInteger(value.attempt) &&
 		"rewardCoins" in value && typeof value.rewardCoins === "number" && Number.isSafeInteger(value.rewardCoins) &&
+		"rewardVoucherPercent" in value && (value.rewardVoucherPercent === null ||
+			(typeof value.rewardVoucherPercent === "number" && Number.isSafeInteger(value.rewardVoucherPercent))) &&
+		"rewardVoucherCode" in value && (value.rewardVoucherCode === null || typeof value.rewardVoucherCode === "string") &&
 		"createdAt" in value && typeof value.createdAt === "string");
 }
 
@@ -67,14 +72,14 @@ function getSpin(payload: unknown): LuckySpinRecord {
 }
 
 function getWheelBackground() {
-	const colors = ["#dce9df", "#e7c982", "#b8d5c3", "#d9a06a", "#526f59"];
+	const colors = ["#dce9df", "#e7c982", "#b8d5c3", "#d9a06a", "#526f59", "#e6b95e", "#d99b59", "#b86b4b", "#9d6381"];
 	const stops = luckySpinRewards.map((reward, index) =>
-		`${colors[index]} ${reward.start * 3.6}deg ${reward.end * 3.6}deg`);
+		`${colors[index]} ${reward.start / 10_000 * 360}deg ${reward.end / 10_000 * 360}deg`);
 	return `conic-gradient(${stops.join(", ")})`;
 }
 
-function nextWheelRotation(currentRotation: number, coins: number) {
-	const target = getLuckySpinStopAngle(coins);
+function nextWheelRotation(currentRotation: number, coins: number, voucherPercent: number | null) {
+	const target = getLuckySpinStopAngle(coins, voucherPercent);
 	const remainder = ((target - (currentRotation % 360)) % 360 + 360) % 360;
 	return currentRotation + 360 * 6 + remainder;
 }
@@ -146,7 +151,7 @@ export default function LuckySpinPage() {
 			setState(nextState);
 			setResult(spin);
 			setSpinning(true);
-			setRotation((current) => nextWheelRotation(current, spin.rewardCoins));
+			setRotation((current) => nextWheelRotation(current, spin.rewardCoins, spin.rewardVoucherPercent));
 		} catch (requestError) {
 			setError(requestError instanceof Error ? requestError.message : "Không thể quay lúc này.");
 		} finally {
@@ -167,7 +172,7 @@ export default function LuckySpinPage() {
 			<section className={styles.panel}>
 				<p className={styles.eyebrow}>MỖI NGÀY MỘT CHÚT MAY MẮN</p>
 				<h1>Vòng quay may mắn</h1>
-				<p className={styles.intro}>Quay miễn phí tối đa 3 lượt mỗi ngày và nhận BookNest Xu vào ví.</p>
+				<p className={styles.intro}>Mỗi lượt quay đều trúng ít nhất 5 xu hoặc voucher giảm giá. Bạn có tối đa 3 lượt miễn phí mỗi ngày.</p>
 
 				<div className={styles.wheelArea}>
 					<span className={styles.pointer} aria-hidden="true">▼</span>
@@ -184,7 +189,7 @@ export default function LuckySpinPage() {
 
 				<ul className={styles.rewardList} aria-label="Phần thưởng và xác suất">
 					{luckySpinRewards.map((reward: LuckySpinReward) => (
-						<li key={reward.coins}>
+						<li key={reward.key}>
 							<span>{reward.label}</span>
 							<strong>{reward.probability}%</strong>
 						</li>
@@ -231,7 +236,9 @@ export default function LuckySpinPage() {
 					<p className={styles.result} role="status" aria-live="polite">
 						{result.rewardCoins > 0
 							? `Bạn nhận được ${result.rewardCoins} xu! Xu đã cộng vào ví.`
-							: "Chúc may mắn lần sau! Hãy thử lại vào lượt tiếp theo."}
+							: result.rewardVoucherPercent && result.rewardVoucherCode
+								? <>Bạn nhận được voucher giảm {result.rewardVoucherPercent}%: <strong>{result.rewardVoucherCode}</strong>. Nhập mã này khi thanh toán; mã chỉ dành cho tài khoản của bạn và có hiệu lực trong 30 ngày.</>
+								: "Phần thưởng đã được ghi nhận trong lịch sử vòng quay."}
 					</p>
 				)}
 				<p className={styles.note}>
