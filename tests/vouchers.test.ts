@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calculateVoucherDiscount, isVoucherAssignedToUser, normalizeVoucherCode } from "../src/lib/vouchers";
+import { calculateVoucherDiscount, normalizeVoucherCode } from "../src/lib/vouchers";
 
 test("voucher discounts honor minimum subtotal and maximum discount", () => {
 	assert.equal(calculateVoucherDiscount(99_000, {
@@ -25,10 +25,4 @@ test("voucher discounts honor minimum subtotal and maximum discount", () => {
 
 test("voucher codes normalize consistently", () => {
 	assert.equal(normalizeVoucherCode("  book-10 "), "BOOK-10");
-});
-
-test("spin vouchers are redeemable only by their assigned account", () => {
-	assert.equal(isVoucherAssignedToUser("winner-1", "winner-1"), true);
-	assert.equal(isVoucherAssignedToUser("winner-1", "another-user"), false);
-	assert.equal(isVoucherAssignedToUser(null, "any-user"), true);
 });

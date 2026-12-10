@@ -12,10 +12,6 @@ export function normalizeVoucherCode(code: string) {
 	return code.trim().toUpperCase();
 }
 
-export function isVoucherAssignedToUser(assignedUserId: string | null, userId: string) {
-	return assignedUserId === null || assignedUserId === userId;
-}
-
 export function calculateVoucherDiscount(subtotal: number, voucher: VoucherTerms) {
 	if (!Number.isSafeInteger(subtotal) || subtotal < voucher.minSubtotal || subtotal <= 0) return 0;
 	const raw = voucher.type === "FIXED" ? voucher.value : Math.floor(subtotal * voucher.value / 100);

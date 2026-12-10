@@ -60,28 +60,8 @@
 	color: #a46643;
 }
 
-.nav .luckySpinLink {
-	padding: 8px 12px;
-	border-radius: 999px;
-	background: #ead9b8;
-	color: var(--green-dark);
-	font-weight: 700;
-}
-
-.nav .luckySpinLink:hover {
-	background: #dfc89f;
-	color: var(--green-dark);
-}
-
 .mobileCarts {
 	display: none;
-}
-
-.mobileLuckySpin {
-	padding: 6px 10px;
-	border-radius: 999px;
-	background: #ead9b8;
-	color: var(--green-dark);
 }
 
 .accountButton {
@@ -683,34 +663,6 @@
 	cursor: not-allowed;
 }
 
-.cartFeedback {
-	margin: 9px 0 0;
-	padding: 8px 10px;
-	border-radius: 4px;
-	font-size: 12px;
-	line-height: 1.5;
-}
-
-.cartFeedback[data-tone="success"] {
-	background: #edf3eb;
-	color: #214f40;
-}
-
-.cartFeedback[data-tone="info"] {
-	background: #eef3f6;
-	color: #365b70;
-}
-
-.cartFeedback[data-tone="warning"] {
-	background: #fff4d6;
-	color: #745112;
-}
-
-.cartFeedback[data-tone="error"] {
-	background: #fff0ee;
-	color: #8d2b24;
-}
-
 .rentalPriceNote {
 	min-height: 34px;
 	margin: 12px 0 0;
@@ -808,20 +760,6 @@
 }
 
 @media (max-width: 900px) {
-	.nav {
-		display: none;
-	}
-
-	.mobileCarts {
-		display: flex;
-		justify-content: flex-end;
-		gap: 18px;
-		width: min(100% - 64px, 840px);
-		margin: -3px auto 13px;
-		font-size: 12px;
-		font-weight: 700;
-	}
-
 	.hero {
 		padding: 48px;
 	}
@@ -868,7 +806,7 @@
 
 	.mobileCarts {
 		display: flex;
-		justify-content: space-between;
+		justify-content: flex-end;
 		gap: 18px;
 		width: min(100% - 36px, 520px);
 		margin: -3px auto 13px;

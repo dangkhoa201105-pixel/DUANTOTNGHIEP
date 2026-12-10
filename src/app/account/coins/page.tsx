@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 
 type CoinTransaction = {
 	id: string;
-	type: "EARN" | "SPEND" | "REFUND" | "ADJUST";
+	type: "EARN" | "SPEND" | "REFUND" | "ADJUST" | "SPIN";
 	amount: number;
 	balanceAfter: number;
 	description: string;
@@ -18,12 +18,13 @@ const typeLabels: Record<CoinTransaction["type"], string> = {
 	SPEND: "Dùng xu",
 	REFUND: "Hoàn xu",
 	ADJUST: "Điều chỉnh",
+	SPIN: "Thưởng Lucky Spin",
 };
 
 function isCoinTransaction(value: unknown): value is CoinTransaction {
 	if (!value || typeof value !== "object") return false;
 	return "id" in value && typeof value.id === "string" &&
-		"type" in value && (value.type === "EARN" || value.type === "SPEND" || value.type === "REFUND" || value.type === "ADJUST") &&
+		"type" in value && (value.type === "EARN" || value.type === "SPEND" || value.type === "REFUND" || value.type === "ADJUST" || value.type === "SPIN") &&
 		"amount" in value && typeof value.amount === "number" && Number.isSafeInteger(value.amount) &&
 		"balanceAfter" in value && typeof value.balanceAfter === "number" && Number.isSafeInteger(value.balanceAfter) &&
 		"description" in value && typeof value.description === "string" &&

@@ -10,6 +10,31 @@
 	background: #10152e;
 }
 
+.luckySpinPortal {
+	background: #f7eedc;
+}
+
+.luckySpinPortal .sidebar,
+.luckySpinPortal .topbar {
+	display: none;
+}
+
+.luckySpinPortal .stage {
+	margin-left: 0;
+}
+
+.luckySpinPortal .content {
+	width: 100%;
+	min-height: 100vh;
+	padding: 0;
+	color: #3d3219;
+}
+
+.luckySpinPortal .content > main {
+	min-height: 100vh !important;
+	color: #3d3219 !important;
+}
+
 .sidebar {
 	position: fixed;
 	z-index: 20;

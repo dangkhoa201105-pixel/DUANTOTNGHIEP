@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { message } from "antd";
 import AccountMenu from "./account-menu";
 import { getRentalQuote, type RentalMode } from "@/lib/rental-pricing";
 import { normalizeCatalogResponse, type CatalogBook, type CatalogMode } from "@/lib/catalog-types";
@@ -17,12 +18,6 @@ const modeOptions: { value: CatalogMode; label: string }[] = [
 	{ value: "RENT_ONLINE", label: "Thuê online" },
 ];
 
-type CartFeedback = {
-	bookId: string;
-	text: string;
-	tone: "success" | "info" | "warning" | "error";
-};
-
 export default function HomePage() {
 	const [books, setBooks] = useState<CatalogBook[]>([]);
 	const [categories, setCategories] = useState<string[]>([]);
@@ -37,7 +32,6 @@ export default function HomePage() {
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState("");
 	const [retry, setRetry] = useState(0);
-	const [cartFeedback, setCartFeedback] = useState<CartFeedback | null>(null);
 	const purchaseCartCount = usePurchaseCartStore((state) => state.items.reduce((sum, item) => sum + item.quantity, 0));
 	const rentalCartCount = useRentalCartStore((state) => state.items.length);
 	const addPurchaseItem = usePurchaseCartStore((state) => state.addItem);
@@ -45,52 +39,32 @@ export default function HomePage() {
 
 	const addToPurchaseCart = (book: CatalogBook) => {
 		if (!book.salePrice || book.salePrice <= 0 || book.saleStock <= 0) {
-			setCartFeedback({ bookId: book.id, text: "Sách hiện không có sẵn để mua.", tone: "error" });
+			message.error("Sách hiện không có sẵn để mua.");
 			return;
 		}
 		const result = addPurchaseItem(book.id, book.saleStock);
-		if (result === "added") {
-			setCartFeedback({ bookId: book.id, text: `Đã thêm “${book.title}” vào giỏ mua.`, tone: "success" });
-		} else {
-			setCartFeedback({
-				bookId: book.id,
-				text: result === "limit" ? "Giỏ mua tối đa 30 đầu sách, mỗi đầu sách tối đa 10 cuốn." : "Không thể thêm sách vào giỏ.",
-				tone: result === "limit" ? "warning" : "error",
-			});
-		}
+		if (result === "added") message.success(`Đã thêm “${book.title}” vào giỏ mua.`);
+		else message.warning(result === "limit" ? "Giỏ mua tối đa 30 đầu sách, mỗi đầu sách tối đa 10 cuốn." : "Không thể thêm sách vào giỏ.");
 	};
 
 	const addToRentalCart = (book: CatalogBook, mode: RentalMode) => {
 		if (!book.salePrice || book.salePrice <= 0) {
-			setCartFeedback({ bookId: book.id, text: "Sách chưa có giá thuê hợp lệ.", tone: "error" });
+			message.error("Sách chưa có giá thuê hợp lệ.");
 			return;
 		}
 		if (mode === "ONLINE" && !book.hasDigitalContent) {
-			setCartFeedback({ bookId: book.id, text: "Sách này chưa có bản đọc online.", tone: "error" });
+			message.error("Sách này chưa có bản đọc online.");
 			return;
 		}
 		if (mode === "OFFLINE" && book.available <= 0) {
-			setCartFeedback({ bookId: book.id, text: "Sách bản in hiện đã hết.", tone: "error" });
+			message.error("Sách bản in hiện đã hết.");
 			return;
 		}
 		const result = addRentalItem(book.id, mode);
-		if (result === "added") {
-			setCartFeedback({
-				bookId: book.id,
-				text: `Đã thêm “${book.title}” vào giỏ thuê ${mode === "ONLINE" ? "online" : "bản in"}.`,
-				tone: "success",
-			});
-		} else if (result === "already-added") {
-			setCartFeedback({ bookId: book.id, text: "Sách này đã có trong giỏ thuê.", tone: "info" });
-		} else if (result === "mode-mismatch") {
-			setCartFeedback({
-				bookId: book.id,
-				text: "Giỏ thuê chỉ hỗ trợ một hình thức mỗi lần. Hãy hoàn tất hoặc xóa giỏ hiện tại trước khi đổi hình thức.",
-				tone: "warning",
-			});
-		} else {
-			setCartFeedback({ bookId: book.id, text: "Giỏ thuê tối đa 30 đầu sách.", tone: "warning" });
-		}
+		if (result === "added") message.success(`Đã thêm “${book.title}” vào giỏ thuê ${mode === "ONLINE" ? "online" : "bản in"}.`);
+		else if (result === "already-added") message.info("Sách này đã có trong giỏ thuê.");
+		else if (result === "mode-mismatch") message.warning("Giỏ thuê chỉ hỗ trợ một hình thức mỗi lần. Hãy hoàn tất hoặc xóa giỏ hiện tại trước khi đổi hình thức.");
+		else message.warning("Giỏ thuê tối đa 30 đầu sách.");
 	};
 
 	// Read the account-shell query after hydration to avoid a server/client markup mismatch.
@@ -165,14 +139,12 @@ export default function HomePage() {
 				<nav className={styles.nav} aria-label="Điều hướng chính">
 					<a href="#catalog">Khám phá sách</a>
 					<a href="#about">Về BookNest</a>
-					<Link className={styles.luckySpinLink} href="/lucky-spin">Vòng quay may mắn</Link>
 					<Link href="/purchase/cart">Giỏ mua ({purchaseCartCount})</Link>
 					<Link href="/rental/cart">Giỏ thuê ({rentalCartCount})</Link>
 				</nav>
 				<AccountMenu />
 			</header>
-			<nav className={styles.mobileCarts} aria-label="Điều hướng nhanh">
-				<Link className={styles.mobileLuckySpin} href="/lucky-spin">Vòng quay</Link>
+			<nav className={styles.mobileCarts} aria-label="Giỏ hàng">
 				<Link href="/purchase/cart">Giỏ mua ({purchaseCartCount})</Link>
 				<Link href="/rental/cart">Giỏ thuê ({rentalCartCount})</Link>
 			</nav>
@@ -397,16 +369,6 @@ export default function HomePage() {
 												</button>
 											)}
 										</div>
-										{cartFeedback?.bookId === book.id && (
-											<p
-												className={styles.cartFeedback}
-												data-tone={cartFeedback.tone}
-												role={cartFeedback.tone === "error" || cartFeedback.tone === "warning" ? "alert" : "status"}
-												aria-live={cartFeedback.tone === "error" || cartFeedback.tone === "warning" ? "assertive" : "polite"}
-											>
-												{cartFeedback.text}
-											</p>
-										)}
 									</div>
 								</article>
 							))}

@@ -8,6 +8,7 @@ import {
 	DesktopOutlined,
 	EnvironmentOutlined,
 	FileTextOutlined,
+	GiftOutlined,
 	HomeOutlined,
 	LogoutOutlined,
 	ReadOutlined,
@@ -26,6 +27,7 @@ const accountLinks = [
 	{ href: "/account", label: "Thông tin cá nhân", icon: <UserOutlined /> },
 	{ href: "/account/addresses", label: "Sổ địa chỉ", icon: <EnvironmentOutlined /> },
 	{ href: "/account/history", label: "Lịch sử giao dịch", icon: <FileTextOutlined /> },
+	{ href: "/account/lucky-spin", label: "Lucky Spin", icon: <GiftOutlined /> },
 	{ href: "/account/library", label: "Tủ sách online", icon: <BookOutlined /> },
 	{ href: "/account/reservations", label: "Đặt trước sách", icon: <CalendarOutlined /> },
 	{ href: "/account/reading", label: "Hồ sơ đọc sách", icon: <ReadOutlined /> },
@@ -78,7 +80,7 @@ export default function AccountPortalShell({ children }: { children: ReactNode }
 
 	return (
 		<ConfigProvider theme={{ token: { colorPrimary: "#6756dd", borderRadius: 10, fontFamily: "Inter, Segoe UI, sans-serif" } }}>
-			<div className={styles.portal}>
+			<div className={`${styles.portal} ${pathname === "/account/lucky-spin" ? styles.luckySpinPortal : ""}`}>
 				{contextHolder}
 				<aside className={styles.sidebar}>
 					<Link className={styles.brand} href="/" aria-label="BookNest - Trang chủ">

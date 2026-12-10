@@ -45,7 +45,7 @@ const spec = {
 							type: "object",
 							properties: {
 								id: { type: "string" },
-								type: { type: "string", enum: ["EARN", "SPEND", "REFUND", "ADJUST"] },
+								type: { type: "string", enum: ["EARN", "SPEND", "REFUND", "ADJUST", "SPIN"] },
 								amount: { type: "integer" },
 								balanceAfter: { type: "integer", minimum: 0 },
 								description: { type: "string" },
@@ -57,88 +57,48 @@ const spec = {
 				},
 				required: ["balance", "transactions"],
 			},
-			LuckySpinStateResponse: {
+			LuckySpinStatusResponse: {
 				type: "object",
 				properties: {
 					balance: { type: "integer", minimum: 0 },
-					dailyLimit: { type: "integer", enum: [3] },
-					used: { type: "integer", minimum: 0, maximum: 3 },
-					remaining: { type: "integer", minimum: 0, maximum: 3 },
-					dayKey: { type: "string", format: "date" },
-					spins: {
+					playedToday: { type: "boolean" },
+					result: {
+						anyOf: [
+							{
+								type: "object",
+								properties: {
+									spinDate: { type: "string", format: "date" },
+									rewardType: { type: "string", enum: ["COINS", "VOUCHER_10", "VOUCHER_20"] },
+									rewardAmount: { type: "integer", minimum: 0 },
+									voucherCode: { type: ["string", "null"] },
+									createdAt: { type: "string", format: "date-time" },
+								},
+								required: ["spinDate", "rewardType", "rewardAmount", "voucherCode", "createdAt"],
+							},
+							{ type: "null" },
+						],
+					},
+					vouchers: {
 						type: "array",
 						items: {
 							type: "object",
 							properties: {
-								id: { type: "string" },
-								dayKey: { type: "string", format: "date" },
-								attempt: { type: "integer", minimum: 1, maximum: 3 },
-								rewardCoins: { type: "integer", enum: [0, 1, 5, 10, 25, 50, 100, 200, 500] },
-								rewardVoucherPercent: { type: "integer", enum: [10, 20], nullable: true },
-								rewardVoucherCode: { type: "string", nullable: true },
-								createdAt: { type: "string", format: "date-time" },
+								code: { type: "string" },
+								value: { type: "integer", enum: [10, 20] },
+								minSubtotal: { type: "integer", minimum: 0 },
+								maxDiscount: { type: ["integer", "null"] },
+								expiresAt: { type: ["string", "null"], format: "date-time" },
 							},
-							required: ["id", "dayKey", "attempt", "rewardCoins", "rewardVoucherPercent", "rewardVoucherCode", "createdAt"],
+							required: ["code", "value", "minSubtotal", "maxDiscount", "expiresAt"],
 						},
 					},
+					alreadySpun: { type: "boolean" },
 				},
-				required: ["balance", "dailyLimit", "used", "remaining", "dayKey", "spins"],
-			},
-			LuckySpinPlayResponse: {
-				type: "object",
-				properties: {
-					spin: {
-						type: "object",
-						properties: {
-							id: { type: "string" },
-							dayKey: { type: "string", format: "date" },
-							attempt: { type: "integer", minimum: 1, maximum: 3 },
-							rewardCoins: { type: "integer", enum: [0, 1, 5, 10, 25, 50, 100, 200, 500] },
-							rewardVoucherPercent: { type: "integer", enum: [10, 20], nullable: true },
-							rewardVoucherCode: { type: "string", nullable: true },
-							createdAt: { type: "string", format: "date-time" },
-						},
-						required: ["id", "dayKey", "attempt", "rewardCoins", "rewardVoucherPercent", "rewardVoucherCode", "createdAt"],
-					},
-					replayed: { type: "boolean" },
-					state: { $ref: "#/components/schemas/LuckySpinStateResponse" },
-				},
-				required: ["spin", "replayed", "state"],
+				required: ["balance", "playedToday", "result", "vouchers"],
 			},
 		},
 	},
 	paths: {
-		"/api/lucky-spin": {
-			get: {
-				summary: "Read the current account's daily Lucky Spin allowance and recent results",
-				security: [{ booknestCookie: [] }],
-				responses: {
-					"200": {
-						description: "Current balance, daily limit, and recent spin history",
-						content: { "application/json": { schema: { $ref: "#/components/schemas/LuckySpinStateResponse" } } },
-					},
-					"401": { description: "Unauthenticated" },
-				},
-			},
-			post: {
-				summary: "Perform one free, server-drawn Lucky Spin (up to three per Vietnam calendar day); every spin awards coins or a single-use account-bound voucher",
-				security: [{ booknestCookie: [] }],
-				parameters: [{ name: "Idempotency-Key", in: "header", required: true, schema: { type: "string", minLength: 8, maxLength: 128 } }],
-				responses: {
-					"201": {
-						description: "Spin and coin/voucher reward recorded atomically",
-						content: { "application/json": { schema: { $ref: "#/components/schemas/LuckySpinPlayResponse" } } },
-					},
-					"200": {
-						description: "Idempotent replay of a completed spin",
-						content: { "application/json": { schema: { $ref: "#/components/schemas/LuckySpinPlayResponse" } } },
-					},
-					"400": { description: "Invalid idempotency key" },
-					"401": { description: "Unauthenticated" },
-					"409": { description: "Daily limit reached or concurrent spin conflict" },
-				},
-			},
-		},
 		"/api/account/coins": {
 			get: {
 				summary: "Read the current account's BookNest Xu balance and recent transactions",
@@ -147,6 +107,30 @@ const spec = {
 					"200": {
 						description: "Coin balance and up to 100 recent transactions",
 						content: { "application/json": { schema: { $ref: "#/components/schemas/BookNestCoinWalletResponse" } } },
+					},
+					"401": { description: "Unauthenticated" },
+				},
+			},
+		},
+		"/api/account/lucky-spin": {
+			get: {
+				summary: "Read today's Lucky Spin eligibility, wallet balance, and active Spin vouchers",
+				security: [{ booknestCookie: [] }],
+				responses: {
+					"200": {
+						description: "Current user's Lucky Spin status and active vouchers",
+						content: { "application/json": { schema: { $ref: "#/components/schemas/LuckySpinStatusResponse" } } },
+					},
+					"401": { description: "Unauthenticated" },
+				},
+			},
+			post: {
+				summary: "Use the current user's one free Lucky Spin for the Vietnam calendar day",
+				security: [{ booknestCookie: [] }],
+				responses: {
+					"200": {
+						description: "Prize result; repeated requests return the existing daily result",
+						content: { "application/json": { schema: { $ref: "#/components/schemas/LuckySpinStatusResponse" } } },
 					},
 					"401": { description: "Unauthenticated" },
 				},

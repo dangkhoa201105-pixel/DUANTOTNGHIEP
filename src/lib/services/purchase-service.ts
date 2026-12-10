@@ -4,7 +4,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { aggregatePurchaseItems, hashPurchaseRequest, type PurchaseAddress } from "@/lib/commerce-requests";
 import { recordInventoryMovement } from "@/lib/library";
 import { prisma } from "@/lib/prisma";
-import { calculateVoucherDiscount, isVoucherAssignedToUser, normalizeVoucherCode } from "@/lib/vouchers";
+import { calculateVoucherDiscount, normalizeVoucherCode } from "@/lib/vouchers";
 import { recordOrderStatusHistory } from "@/lib/order-history";
 import { getShippingFee } from "@/lib/delivery-pricing";
 import { getCoinDiscount, getMaxRedeemableCoins } from "@/lib/booknest-coins";
@@ -77,8 +77,8 @@ export async function createPurchaseOrder(input: {
 				const configuredVoucher = await tx.voucher.findUnique({ where: { code: voucherCode } });
 				if (
 					!configuredVoucher ||
+					(configuredVoucher.issuedToUserId !== null && configuredVoucher.issuedToUserId !== input.userId) ||
 					!configuredVoucher.isActive ||
-					!isVoucherAssignedToUser(configuredVoucher.assignedUserId, input.userId) ||
 					configuredVoucher.startsAt > now ||
 					(configuredVoucher.expiresAt !== null && configuredVoucher.expiresAt <= now) ||
 					(configuredVoucher.usageLimit !== null && configuredVoucher.usedCount >= configuredVoucher.usageLimit) ||

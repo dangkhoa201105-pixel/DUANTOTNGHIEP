@@ -100,6 +100,7 @@ enum CoinTransactionType {
   SPEND
   REFUND
   ADJUST
+  SPIN
 }
 
 enum CopyStatus {
@@ -178,8 +179,8 @@ model User {
   readingProfile      ReadingProfile?
   coinWallet          CoinWallet?
   coinTransactions    CoinTransaction[]
-  luckySpins          LuckySpin[]
-  assignedVouchers    Voucher[]            @relation("AssignedVoucherUser")
+  luckySpinPlays      LuckySpinPlay[]
+  issuedVouchers      Voucher[]            @relation("IssuedVouchers")
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
 }
@@ -305,27 +306,27 @@ model RentalCartItem {
 }
 
 model Voucher {
-  id          String              @id @default(cuid())
-  code        String              @unique
-  description String?
-  type        VoucherDiscountType
-  value       Int
-  minSubtotal Int                 @default(0)
-  maxDiscount Int?
-  usageLimit  Int?
-  usedCount   Int                 @default(0)
-  startsAt    DateTime
-  expiresAt   DateTime?
-  isActive    Boolean             @default(true)
-  assignedUserId String?
-  assignedUser User?               @relation("AssignedVoucherUser", fields: [assignedUserId], references: [id], onDelete: Cascade)
-  orders      Order[]
-  redemptions VoucherRedemption[]
-  createdAt   DateTime            @default(now())
-  updatedAt   DateTime            @updatedAt
+  id             String              @id @default(cuid())
+  code           String              @unique
+  issuedToUserId String?
+  description    String?
+  type           VoucherDiscountType
+  value          Int
+  minSubtotal    Int                 @default(0)
+  maxDiscount    Int?
+  usageLimit     Int?
+  usedCount      Int                 @default(0)
+  startsAt       DateTime
+  expiresAt      DateTime?
+  isActive       Boolean             @default(true)
+  orders         Order[]
+  redemptions    VoucherRedemption[]
+  issuedTo       User?               @relation("IssuedVouchers", fields: [issuedToUserId], references: [id], onDelete: Cascade)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
 
   @@index([isActive, startsAt, expiresAt])
-  @@index([assignedUserId])
+  @@index([issuedToUserId])
 }
 
 model VoucherRedemption {
@@ -590,20 +591,17 @@ model CoinTransaction {
   @@index([orderId])
 }
 
-model LuckySpin {
-  id             String   @id @default(cuid())
-  userId         String
-  dayKey         String
-  attempt        Int
-  rewardCoins    Int
-  rewardVoucherPercent Int?
-  rewardVoucherCode String?
-  balanceAfter   Int      @default(0)
-  idempotencyKey String   @unique
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt      DateTime @default(now())
+model LuckySpinPlay {
+  id           String   @id @default(cuid())
+  userId       String
+  spinDate     String
+  rewardType   String
+  rewardAmount Int      @default(0)
+  voucherCode  String?
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
 
-  @@unique([userId, dayKey, attempt])
+  @@unique([userId, spinDate])
   @@index([userId, createdAt])
 }
 
